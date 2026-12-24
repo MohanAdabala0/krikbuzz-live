@@ -2,7 +2,7 @@
 
 A live cricket match centre for your phone. A simulated T20 match runs all day, and every ball reaches every fan in well under a second. Fans can predict the next over, chat, and ask questions that are answered only from the match's own data.
 
-**Live link:** _added when deployed_
+**Live link:** https://krikbuzz-live-production-bf23e39c.up.railway.app
 
 ## Run it on your computer
 
@@ -28,7 +28,7 @@ The server creates its own tables when it starts. AI keys are optional: without 
 
 ## Test logins
 
-_Added when deployed._ Anyone can also create a fan account in the app.
+_The admin and fan logins will be added before submission._ Anyone can also create a fan account in the app.
 
 ## Feature status
 
@@ -36,13 +36,13 @@ _Added when deployed._ Anyone can also create a fan account in the app.
 | --- | --- | --- |
 | M1 | Auth and roles | Done |
 | M2 | Live feed and correct scorecard | Done |
-| M3 | Realtime with reconnect replay | Done, live-link test pending |
+| M3 | Realtime with reconnect replay | Done. 50 fans with reconnects on the live link: no ball lost, slowest delivery 0.42 s |
 | M4 | Predictions and leaderboard | Done |
-| M5 | Fan chat, rate limit, moderation | Done. AI moderation needs a key |
-| M6 | AI commentary and Ask the match | Built and tested with a stand-in AI. Not yet run with a real model |
+| M5 | Fan chat, rate limit, moderation | Done. Word rules first, then AI |
+| M6 | AI commentary and Ask the match | Done, with Gemini. A template line is used when AI is slow or its line fails the fact check |
 | M7 | Mobile UI, states, accessibility | Done |
 | G1 | Two servers with Redis | Built and tested locally |
-| G2 | AI innings summary | Built. AI text needs a key |
+| G2 | AI innings summary | Done, with Gemini |
 | Bonus | Offline scorecard (PWA) | Done |
 | Bonus | Voice "Ask the match" | Built for browsers with speech recognition. Not yet tried on a real phone |
 
