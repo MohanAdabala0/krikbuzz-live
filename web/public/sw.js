@@ -1,0 +1,33 @@
+// Lets the app open without a network. Scores themselves are kept by the page
+// (see saved.ts), so this file only has to store the app's own files.
+const CACHE = 'krikbuzz-shell-v1';
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/icon.svg', '/manifest.webmanifest'])).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
+  // Live data must never come from a cache.
+  if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api')) return;
+
+  if (url.pathname.startsWith('/assets/')) {
+    // These names change whenever their content does, so a stored copy is always right.
+    event.respondWith(caches.match(request).then((hit) => hit ?? fetch(request).then((response) => {
+      if (response.ok) { const copy = response.clone(); event.waitUntil(caches.open(CACHE).then((c) => c.put(request, copy))); }
+      return response;
+    })));
+  } else if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).then((response) => {
+      if (response.ok) { const copy = response.clone(); event.waitUntil(caches.open(CACHE).then((c) => c.put('/', copy))); }
+      return response;
+    }).catch(() => caches.match('/')));
+  }
+});

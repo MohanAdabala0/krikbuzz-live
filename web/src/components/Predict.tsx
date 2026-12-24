@@ -1,0 +1,100 @@
+import { useEffect, useState } from 'react';
+import { BUCKETS, type Bucket } from '../../../shared/events.js';
+import type { MyPrediction, NextOver } from '../api.js';
+import type { MatchStore } from '../useMatch.js';
+
+const same = (p: { innings: number; over: number }, q: { innings: number; over: number }) =>
+  p.innings === q.innings && p.over === q.over;
+
+interface Props {
+  match: MatchStore;
+  mine: MyPrediction[];
+  loggedIn: boolean;
+  userId: string | undefined;
+  onPredict: (over: NextOver, bucket: Bucket) => Promise<unknown>;
+}
+
+export function Predict({ match, mine, loggedIn, userId, onPredict }: Props) {
+  const [busy, setBusy] = useState<Bucket | null>(null);
+  const [error, setError] = useState('');
+  const next = match.nextOver;
+  const last = match.balls.at(-1)!;
+  const picked = next && mine.find((p) => p.game === last.game && same(p, next));
+  const current = mine.find((p) => p.game === last.game && same(p, last) && p.points === null);
+  const settled = mine.find((p) => p.points !== null);
+  const legalSoFar = match.balls.filter((b) => b.innings === last.innings && b.over === last.over && b.isLegal).length;
+  const left = 6 - legalSoFar;
+
+  useEffect(() => setError(''), [next?.innings, next?.over]);
+
+  // Someone just above on the table is a nearer goal than first place.
+  const me = match.leaderboard.find((r) => r.userId === userId);
+  const above = me && match.leaderboard.filter((r) => r.points > me.points).at(-1);
+
+  async function choose(bucket: Bucket) {
+    if (!next || busy) return;
+    setBusy(bucket);
+    setError('');
+    try {
+      await onPredict(next, bucket);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="predict" aria-labelledby="predict-title">
+      {next ? (
+        <>
+          <h2 id="predict-title">
+            How many runs in {next.innings === last.innings ? `over ${next.over}` : 'the first over of the chase'}?
+          </h2>
+          <p className="closes">
+            {left <= 0 ? 'Closing now' : `Closes in ${left} ball${left === 1 ? '' : 's'}`}
+          </p>
+          <div className="buckets" role="group" aria-label="Runs in the next over">
+            {BUCKETS.map((bucket) => {
+              const chosen = picked?.bucket === bucket;
+              return (
+                <button key={bucket} aria-pressed={chosen} disabled={Boolean(picked) || match.connection !== 'live'}
+                  aria-busy={busy === bucket} onClick={() => void choose(bucket)}>
+                  <b>{bucket.replace('-', '–')}</b> runs{chosen && <span className="yours">Your pick</span>}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <h2 id="predict-title">
+          {match.connection === 'live'
+            ? 'Last over of the match. Predictions open again with the next one.'
+            : 'Predictions open when you are back online.'}
+        </h2>
+      )}
+      <p className="note" role="status">
+        {error ? <span className="error">{error}</span>
+          : settled && !current ? <Result p={settled} />
+            : current ? `This over you picked ${current.bucket.replace('-', '–')} runs.`
+              : loggedIn ? '10 points for the right range, 3 for the one next to it.'
+                : 'Pick a range to join in. 10 points if you are right, 3 if you are close.'}
+      </p>
+      {me && (
+        <p className="standing">
+          You are number {me.rank} with {me.points} points.
+          {above && ` ${above.points - me.points} more to catch ${above.name}.`}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Result({ p }: { p: MyPrediction }) {
+  const words = p.points === 10 ? 'Spot on' : p.points === 3 ? 'So close' : 'Not this time';
+  return (
+    <span className={`result p${p.points}`}>
+      <b>{words}, {p.points === 0 ? 'no points' : `+${p.points}`}.</b> Over {p.over} went for {p.overRuns}, you said {p.bucket.replace('-', '–')}.
+    </span>
+  );
+}

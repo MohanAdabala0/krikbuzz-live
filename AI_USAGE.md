@@ -1,0 +1,18 @@
+# AI usage log
+
+This project was built with AI help, as the contest allows. This file says plainly what AI did.
+
+| Date | Tool | What it did | How it was checked |
+| --- | --- | --- | --- |
+| 24 Dec 2026 | Claude (Opus 5.6) | Wrote the plan from the problem statement, checked hosting and AI prices, and wrote the first version of the whole app: scoring engine, simulator, server, tests, web app and documents | 107 automatic tests, a local 50-fan load test, and automated accessibility checks in a real browser |
+
+Mohan set the goals and priorities: a stack without limits, security throughout, low running cost, and honest use of psychology in the design.
+
+## AI inside the app
+
+| Use | What AI may do | Without AI |
+| --- | --- | --- |
+| Commentary | Write a line from the ball's data, which code then checks | Template line |
+| Ask the match | Choose a lookup. It never writes the answer | Keyword matching |
+| Chat moderation | Say allowed or not allowed | Word list plus stricter rules |
+| Innings summary | Write a summary, which code then checks | Template summary |

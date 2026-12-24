@@ -89,7 +89,7 @@ export function nextDelivery(state: InningsState, rng: Rng): Delivery {
         ? { kind, out: rng() < 0.5 ? 'striker' : 'nonStriker', fielder: fielder() }
         : kind === 'bowled' || kind === 'lbw'
           ? { kind, out: 'striker' }
-          : { kind, out: 'striker', fielder: fielder() };
+          : { kind, out: 'striker', fielder: kind === 'stumped' ? state.bowling.keeper : fielder() };
       return { ...NOTHING, bat: kind === 'run out' && rng() < 0.4 ? 1 : 0, wicket };
     }
     case 'runs':

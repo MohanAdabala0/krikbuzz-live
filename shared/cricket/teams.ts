@@ -3,6 +3,7 @@ import type { Team } from './types.js';
 /** Invented teams and players, so nothing the app says is about a real person. */
 const team = (name: string, short: string, players: string[]): Team => ({
   name, short, players,
+  keeper: players[3]!,
   // The lower order bowls: six bowlers with four overs each can always cover 20.
   bowlers: players.slice(5),
 });

@@ -1,0 +1,90 @@
+# Architecture
+
+One Node server runs the API, the WebSocket hub, the simulator and the web app. Postgres is the only source of truth.
+
+```mermaid
+flowchart TB
+  phone["Web app (React)"]
+  subgraph server["Node server"]
+    api["API: login, predictions, chat, ask"]
+    hub["WebSocket hub"]
+    runner["Match runner: simulator + scoring engine"]
+    bus["Message bus (memory, or Redis between servers)"]
+    ai["AI client: budget, timeouts, fallback"]
+  end
+  pg[("Postgres")]
+  llm["Gemini, then Groq"]
+  phone <-->|HTTPS| api
+  hub -->|balls, chat, leaderboard| phone
+  runner -->|1. save| pg
+  runner -->|2. publish| bus
+  api --> bus --> hub
+  api <--> pg
+  runner -. over plan .-> ai
+  api --> ai <--> llm
+```
+
+## The life of a ball
+
+1. When an over starts, the runner **locks predictions** by updating the `games` row.
+2. Only then does it **decide the over's balls**, using the operating system's secure randomness. Nobody can predict a result that already exists.
+3. For each ball, one transaction claims the next `seq`, stores the ball, and scores predictions if the over ended. All of it is saved, or none of it.
+4. After the save, the ball goes on the bus and the hub sends it to every fan.
+5. The commentary line follows as its own message, so AI can never delay a score.
+
+`shared/cricket/engine.ts` is a pure function: old state + one ball = new state. The server and the browser run the same code, and a test proves they build the same scorecard.
+
+## How a reconnecting fan gets missed balls
+
+The phone sends the last `seq` it saw. The hub holds the replay window in memory, so "send the missed balls" and "join the live list" are one uninterrupted step. JavaScript runs one thing at a time, so no live ball can slip in between. Each connection also remembers the last `seq` it was sent, which rules out repeats.
+
+If balls travel through Redis and one is lost, the hub sees a jump in `seq` and reads the missing balls from Postgres before continuing.
+
+## How AI is stopped from inventing stats
+
+- **Ask the match:** AI never writes the answer. It only chooses from a fixed list of lookups (`server/src/ai/lookups.ts`). Our code reads the database and writes the sentence. If no lookup fits, the app refuses.
+- **Commentary and summaries:** AI does write these, so code checks them. Every number and player must appear in the facts, and a commentary line may not claim a six, four or wicket that did not happen. A failing text is replaced by a template.
+- **Limits of the check:** it proves that a number is in the facts, not that the sentence uses it correctly. That is why answers to questions use the stricter method.
+
+## Data model
+
+| Table | Holds | Rules the database enforces |
+| --- | --- | --- |
+| `users` | Email, Argon2id hash, role | Unique email; role is fan or admin |
+| `matches` | A channel such as `demo`, with `last_seq` | |
+| `games` | Each game played on the channel, and the latest locked over | One unfinished game per match |
+| `balls` | What happened, and the score after it | One ball per `(match_id, seq)` |
+| `predictions` | Bucket, result, points | One per fan per over |
+| `chat_messages` | Text and moderation result | Status is pending, allowed or blocked |
+| `commentary`, `innings_summaries` | Text, and whether AI or a template wrote it | One per ball; one per innings |
+| `ai_usage` | Requests and tokens per day | |
+
+## Security
+
+- Passwords are hashed with Argon2id. Login takes the same work for unknown emails, and ten wrong passwords lock that email and address pair for 15 minutes.
+- Tokens prove identity only. The role is read from the database on every request, so removing an admin works immediately. Sign-up ignores any `role` it is sent.
+- All input is validated, all SQL is parameterised, and React escapes all text.
+- A strict Content-Security-Policy allows scripts only from our own files. This protects the token, which lives in `localStorage` because the contract uses Bearer tokens.
+- Requests are limited per address, chat per fan, AI per day, and WebSockets per address and in total.
+- Strangers' words go to AI as data in a separate message. AI replies must match a fixed shape and can trigger nothing beyond choosing a lookup or a yes/no.
+
+## Trade-offs
+
+| Choice | Gain | Cost |
+| --- | --- | --- |
+| Simulator inside the API server | One thing to run and pay for | A deploy pauses the match for a few seconds. It resumes from the last saved ball |
+| Replay window in memory | Simple, provably gap-free | About 500 balls per match held on each server |
+| A whole over's commentary in one request | About a sixth of the requests | AI sees the over early, so it is told never to hint at later balls |
+| AI commentary only while someone watches | Much lower cost | Unwatched balls keep template lines. The last 12 are rewritten when a fan arrives |
+| `seq` claimed with a compare-and-set | Two servers can never both bowl a ball | One extra row update per ball |
+
+## Two servers
+
+With `REDIS_URL` set, any number of servers can run. A Postgres advisory lock chooses the one that bowls, and if it stops another takes over. Balls, chat and fan counts travel over Redis.
+
+## What breaks first at 100,000 fans
+
+1. **Connections.** Each server accepts 5,000 fans, a deliberate cap. 100,000 fans need at least 20 servers behind Redis.
+2. **Sending.** One ball of about 700 bytes to 100,000 fans every 2.5 seconds is about 40,000 messages and 28 MB a second in total. Shorter messages and compression would help.
+3. **The reconnect rush.** After an outage everyone returns at once. Replay comes from memory, and phones wait a random time before retrying, but the first page load still reads Postgres. The next step is caching the match snapshot for a second.
+4. **Chat.** With thousands of messages a second, nobody can read it and every message goes to everyone. It would need rooms.

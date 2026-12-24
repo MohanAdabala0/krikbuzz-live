@@ -1,0 +1,51 @@
+import { formatOvers, MAX_LEGAL_BALLS, requiredRate, runRate } from '../../../shared/cricket/engine.js';
+import { currentInnings, type GameState } from '../../../shared/cricket/game.js';
+import type { Connection, MatchStore } from '../useMatch.js';
+import { BallMark } from './BallMark.js';
+
+const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
+
+const status = (connection: Connection, lastBallAt: string) => ({
+  live: 'Live',
+  connecting: 'Connecting…',
+  reconnecting: `Reconnecting. Score as of ${time.format(new Date(lastBallAt))}.`,
+})[connection];
+
+export function Scoreboard({ match, game }: { match: MatchStore; game: GameState }) {
+  const s = currentInnings(game);
+  const last = match.balls.at(-1)!;
+  const striker = s.batters[s.striker]!;
+  const partner = s.batters[s.nonStriker]!;
+  const bowler = s.bowlers.find((b) => b.name === last.bowler)!;
+  const need = requiredRate(s);
+  const thisOver = match.balls.filter((b) => b.innings === last.innings && b.over === last.over);
+  const ballsLeft = MAX_LEGAL_BALLS - s.legalBalls;
+
+  return (
+    <section className="board" aria-label="Scoreboard">
+      <p className={`status ${match.connection}`} role="status">{status(match.connection, last.at)}</p>
+      <div className="total">
+        <h2>{s.batting.name} <span>v {s.bowling.name}</span></h2>
+        {/* The key restarts the short highlight each time the score changes. */}
+        <p className="runs" key={`${s.runs}/${s.wickets}`}>{s.runs}<span>/</span>{s.wickets}</p>
+        <p className="overs">{formatOvers(s.legalBalls)} <span>overs</span></p>
+      </div>
+      <p className="chase">
+        {s.target === null
+          ? <>Run rate <b>{runRate(s.runs, s.legalBalls).toFixed(2)}</b></>
+          : s.complete ? 'Innings complete'
+            : <>Need <b>{s.target - s.runs}</b> from <b>{ballsLeft}</b> balls, at <b>{need?.toFixed(2)}</b> an over</>}
+      </p>
+      <dl className="crease">
+        <div><dt>{striker.name} <abbr title="on strike">*</abbr></dt><dd>{striker.runs} <span>({striker.balls})</span></dd></div>
+        <div><dt>{partner.name}</dt><dd>{partner.runs} <span>({partner.balls})</span></dd></div>
+        <div><dt>{bowler.name}</dt><dd>{bowler.wickets}-{bowler.runs} <span>({formatOvers(bowler.legalBalls)})</span></dd></div>
+      </dl>
+      <div className="this-over">
+        <h3>Over {last.over}</h3>
+        <ol>{thisOver.map((b) => <li key={b.seq}><BallMark ball={b} /></li>)}</ol>
+      </div>
+      {match.previousResult && s.number === 1 && s.legalBalls < 12 && <p className="previous">Last match: {match.previousResult}</p>}
+    </section>
+  );
+}

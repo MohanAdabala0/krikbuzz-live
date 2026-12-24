@@ -29,6 +29,8 @@ export interface Team {
   short: string;
   /** Eleven names in batting order. */
   players: readonly string[];
+  /** The wicketkeeper, the only player who can make a stumping. */
+  keeper: string;
   /** Names from `players` who bowl. */
   bowlers: readonly string[];
 }

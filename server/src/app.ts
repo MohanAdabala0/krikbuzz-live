@@ -1,6 +1,10 @@
+import { existsSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
+import path from 'node:path';
+import compress from '@fastify/compress';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { Auth, authRoutes } from './auth/auth.js';
 import type { Config } from './config.js';
@@ -90,9 +94,12 @@ export async function createApp(config: Config, options: { runDemo?: boolean; pr
         defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", 'data:'],
         connectSrc: ["'self'"], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"],
         formAction: ["'self'"],
+        // The host already redirects to https. Forcing it here would break running on localhost.
+        upgradeInsecureRequests: null,
       },
     },
   });
+  await app.register(compress);
   await app.register(rateLimit, { max: 600, timeWindow: '1 minute' });
 
   app.setErrorHandler((error, request, reply) => {
@@ -121,6 +128,19 @@ export async function createApp(config: Config, options: { runDemo?: boolean; pr
   predictionRoutes(app, { db, auth });
   chatRoutes(app, { db, auth, bus, ai });
   askRoutes(app, { db, ai });
+
+  // The built web app, served from the same address as the API.
+  const webRoot = path.resolve('web/dist');
+  if (existsSync(webRoot)) {
+    await app.register(fastifyStatic, {
+      root: webRoot,
+      setHeaders(response, file) {
+        // Built files have a new name whenever they change, so browsers may keep them for good.
+        const forever = file.includes(`${path.sep}assets${path.sep}`);
+        response.header('cache-control', forever ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    });
+  }
 
   await app.ready();
   await hub.start(app.server);

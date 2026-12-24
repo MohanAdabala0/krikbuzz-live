@@ -10,9 +10,11 @@
     "dev:server": "tsx watch --env-file-if-exists=.env server/src/index.ts",
     "build:server": "tsc -p tsconfig.build.json",
     "start": "node dist/server/src/index.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p web",
     "test": "vitest run",
-    "loadtest": "tsx scripts/loadtest.ts"
+    "loadtest": "tsx scripts/loadtest.ts",
+    "dev:web": "vite web",
+    "build": "npm run build:server && vite build web"
   },
   "dependencies": {
     "@fastify/compress": "^9.4.2",
