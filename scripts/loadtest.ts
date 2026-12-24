@@ -7,6 +7,7 @@
  * Fans connect and a fifth of them keep dropping their connection. The test
  * passes if every fan got every ball, in order, once, and within a second.
  */
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import WebSocket from 'ws';
 
 const [base = 'http://localhost:8080', fanCount = '50', seconds = '60'] = process.argv.slice(2);
@@ -27,6 +28,7 @@ class Fan {
     const socket = new WebSocket(`${wsBase}/ws?matchId=demo${since}`);
     this.socket = socket;
     return new Promise((resolve, reject) => {
+      socket.on('unexpected-response', (_request, response) => reject(new Error(`refused with ${response.statusCode}`)));
       socket.on('error', reject);
       socket.on('message', (raw) => {
         const m = JSON.parse(String(raw));
@@ -47,16 +49,25 @@ const start = (await (await fetch(`${base.replace(/\/$/, '')}/api/matches/demo`)
 probe.drop();
 
 const fans = Array.from({ length: FANS }, () => new Fan(start));
-await Promise.all(fans.map((f) => f.connect()));
+const refusals: string[] = [];
+const noteRefusal = (err: Error) => { refusals.push(err.message); };
+// Fifty at a time, so the test's own computer is not the thing being tested.
+for (let i = 0; i < FANS; i += 50) await Promise.all(fans.slice(i, i + 50).map((f) => f.connect().catch(noteRefusal)));
+if (refusals.length > 0) {
+  console.log(`FAIL: ${refusals.length} of ${FANS} fans could not connect: ${[...new Set(refusals)].join(', ')}`);
+  process.exit(1);
+}
 console.log(`${FANS} fans connected, watching for ${seconds} seconds`);
+const testerLag = monitorEventLoopDelay({ resolution: 10 });
+testerLag.enable();
 
 const end = Date.now() + Number(seconds) * 1000;
 await Promise.all(fans.filter((_, i) => i % 5 === 0).map(async (fan, i) => {
   while (Date.now() < end - 6000) {
-    await wait(3000 + i * 317);
+    await wait(3000 + (i % 10) * 317);
     fan.drop();
-    await wait(1000 + i * 411);
-    await fan.connect();
+    await wait(1000 + (i % 10) * 411);
+    await fan.connect().catch(noteRefusal);
   }
 }));
 await wait(Math.max(0, end - Date.now()));
@@ -83,7 +94,11 @@ console.log(`balls: ${expected.length}, live deliveries: ${live.length}`);
 console.log('ms from bowled to received  ', delay);
 console.log('ms between first and last fan', spread);
 console.log('ms between balls            ', gaps);
+const late = live.filter((a) => a.at - a.bowledAt >= 1000);
+console.log(`deliveries over 1 second: ${late.length} of ${live.length}, on ${new Set(late.map((a) => a.seq)).size} different balls`);
+console.log(`reconnections refused: ${refusals.length}`);
+console.log(`longest pause on the computer running this test: ${Math.round(testerLag.max / 1e6)} ms`);
 console.log(`fans with a gap, repeat or wrong order: ${broken.length}`);
-const pass = expected.length > 0 && broken.length === 0 && delay.max! < 1000 && gaps.max! < 3000;
+const pass = expected.length > 0 && refusals.length === 0 && broken.length === 0 && delay.max! < 1000 && gaps.max! < 3000;
 console.log(pass ? 'PASS' : 'FAIL');
 process.exit(pass ? 0 : 1);
