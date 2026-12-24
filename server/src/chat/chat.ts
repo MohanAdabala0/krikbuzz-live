@@ -77,7 +77,10 @@ export function chatRoutes(app: FastifyInstance, deps: { db: Db; auth: Auth; bus
     const { rows } = await db.query<Omit<ChatMessage, 'at'> & { at: Date }>(
       `SELECT c.id, c.user_id AS "userId", u.name, c.text, c.created_at AS at
        FROM chat_messages c JOIN users u ON u.id = c.user_id
-       WHERE c.match_id = $1 AND c.status = 'allowed' ORDER BY c.id DESC LIMIT $2`, [id, HISTORY]);
+       WHERE c.match_id = $1 AND c.status = 'allowed'
+         -- Older talk was about a different game.
+         AND c.created_at > now() - interval '3 hours'
+       ORDER BY c.id DESC LIMIT $2`, [id, HISTORY]);
     return { messages: rows.reverse() };
   });
 }

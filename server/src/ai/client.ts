@@ -22,9 +22,12 @@ interface Request<T extends z.ZodType> {
   /** For all providers together. */
   timeoutMs: number;
   maxTokens: number;
-  /** How often to ask one provider when it is overloaded or slow. For work nobody is waiting on. */
+  /** How often to ask one provider when it is overloaded or slow. The tries share the time. */
   tries?: number;
 }
+
+/** One slow answer is normal. This many failures in a row means the service is down. */
+const FAILURES_BEFORE_REST = 3;
 
 /** Just the part of a provider's reply that we use. */
 const reply = z.object({
@@ -40,6 +43,7 @@ const reply = z.object({
 export class Ai {
   /** Providers that failed recently are left alone until this time. */
   private readonly restingUntil = new Map<string, number>();
+  private readonly failuresInARow = new Map<string, number>();
   /** What came of each request since this server started. Counts only, so it is safe to show anyone. */
   private readonly outcomes: Record<string, Record<string, number>> = {};
 
@@ -87,9 +91,13 @@ export class Ai {
           if (result !== null) return result;
           break;
         }
-        // Give an overloaded service a moment, then either ask again or leave it alone for a while.
-        if (attempt < tries) await new Promise((r) => setTimeout(r, 500));
-        else this.rest(provider, 10);
+        const failures = (this.failuresInARow.get(provider.name) ?? 0) + 1;
+        this.failuresInARow.set(provider.name, failures);
+        if (failures >= FAILURES_BEFORE_REST) {
+          this.rest(provider, 15);
+          break;
+        }
+        if (attempt < tries) await new Promise((r) => setTimeout(r, 200));
       }
     }
     return null;
@@ -122,6 +130,7 @@ export class Ai {
         this.rest(p, response.status === 429 ? Math.min(3600, wait > 0 ? wait : 30) : 15);
         return null;
       }
+      this.failuresInARow.delete(p.name);
       const { choices, usage } = reply.parse(await response.json());
       this.recordTokens(r.purpose, usage?.prompt_tokens ?? 0, usage?.completion_tokens ?? 0);
       const answer = r.schema.parse(JSON.parse(choices[0]!.message.content));

@@ -25,13 +25,20 @@ describe('the AI client', () => {
     expect(await ask(ai, 2)).toEqual({ ok: true });
     expect(ai.report().sinceStart).toEqual({ commentary: { 'refused, 503': 1, answered: 1 } });
   });
-  it('gives up after its tries, then leaves the service alone for a while', async () => {
+  it('gives up after its tries, and leaves the service alone after three failures in a row', async () => {
     service.reply = () => 503;
     const ai = client();
     expect(await ask(ai, 2)).toBeNull();
     expect(await ask(ai, 2)).toBeNull();
-    expect(service.calls).toHaveLength(2);
-    expect(ai.report().sinceStart.commentary).toEqual({ 'refused, 503': 2, 'skipped, resting': 1 });
+    expect(await ask(ai, 2)).toBeNull();
+    expect(service.calls).toHaveLength(3);
+    expect(ai.report().sinceStart.commentary).toEqual({ 'refused, 503': 3, 'skipped, resting': 1 });
+  });
+  it('does not let one slow answer stop the next request', async () => {
+    service.reply = () => (service.calls.length === 1 ? 'hang' : { ok: true });
+    const ai = client();
+    expect(await ask(ai, 1)).toBeNull();
+    expect(await ask(ai, 1)).toEqual({ ok: true });
   });
   it('does not push a service that says we asked too often', async () => {
     service.reply = () => 429;

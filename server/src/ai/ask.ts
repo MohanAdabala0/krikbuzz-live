@@ -67,7 +67,7 @@ export async function loadFacts(db: Db, matchId: string): Promise<MatchFacts> {
 
 export async function answerQuestion(ai: Ai, question: string, load: () => Promise<MatchFacts>) {
   const chosen = await ai.json({
-    purpose: 'ask', system: SYSTEM, data: { question }, schema: choice, timeoutMs: 5_000, maxTokens: 500,
+    purpose: 'ask', system: SYSTEM, data: { question }, schema: choice, timeoutMs: 7_000, maxTokens: 500, tries: 2,
   });
   // Read the match after AI has finished thinking, so the answer is fresh.
   const facts = await load();

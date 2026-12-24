@@ -18,10 +18,11 @@ const BLOCKED = new Set([
 
 const BLOCKED_PHRASES = [/\bkill (yourself|urself|your self)\b/, /\bgo (and )?die\b/, /\bteri (maa|ma|behen|bhen)\b/, /\bmc bc\b/];
 
-/** Extra caution for when AI cannot check a message: no links, numbers to call, or mild insults. */
+/** Extra caution for when AI cannot check a message: no links, numbers to call, mild insults or threats. */
 const STRICT = [
   /https?:|www\.|\b[\w-]+\.(com|in|net|org|xyz|me|io)\b/i, /\d[\d\s-]{8,}\d/,
-  /\b(idiot|stupid|moron|loser|dumb|pagal|bewakoof|gadha|ullu|donkey|clown|hate|ugly|trash|garbage)\b/i,
+  /\b(idiot|stupid|moron|loser|dumb|pagal|bewakoof|gadha|ullu|donkey|clown|hate|ugly|trash|garbage|worthless)\b/i,
+  /\b(hurt|harm|kill|stab|shoot|attack|murder|burn)\b.*\b(you|your|u|ur)\b/i, /\bfind (you|your|u|ur)\b/i,
 ];
 
 const LOOKALIKES: Record<string, string> = {
@@ -60,7 +61,7 @@ const verdict = z.object({ allowed: z.boolean() });
 export async function moderate(ai: Ai, text: string): Promise<{ allowed: boolean; by: 'rules' | 'ai' }> {
   if (brokenRule(text)) return { allowed: false, by: 'rules' };
   const result = await ai.json({
-    purpose: 'moderation', system: SYSTEM, data: { message: text }, schema: verdict, timeoutMs: 3_000, maxTokens: 300,
+    purpose: 'moderation', system: SYSTEM, data: { message: text }, schema: verdict, timeoutMs: 5_000, maxTokens: 300, tries: 2,
   });
   return result ? { allowed: result.allowed, by: 'ai' } : { allowed: !brokenStrictRule(text), by: 'rules' };
 }

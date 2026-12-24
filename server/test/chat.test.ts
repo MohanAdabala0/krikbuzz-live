@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { brokenRule } from '../src/chat/moderation.js';
+import { brokenRule, brokenStrictRule } from '../src/chat/moderation.js';
 import { FakeAi } from './fake-ai.js';
 import { call, Phone, resetDatabase, startServer, type TestServer, until } from './helpers.js';
 
@@ -9,6 +9,10 @@ describe('word rules', () => {
   it.each(['what a killer shot!', 'Mumbai are getting smashed', 'he bowled a class spell', 'assassin of a bowler',
     'he is a six hitting machine', 'great catch, good over', '100 up in 10 overs!', 'I am on a roll', 'cocktail of yorkers'])(
     'allows %s', (text) => expect(brokenRule(text)).toBe(false));
+  it.each(['I will find your house', 'I will hurt your family', 'you worthless beggar', 'join at bets.com'])(
+    'also blocks %s while AI is unavailable', (text) => expect(brokenStrictRule(text)).toBe(true));
+  it.each(['that bowler got smashed, killer over!', 'Mumbai will find a way', 'come on Mumbai!'])(
+    'still allows %s while AI is unavailable', (text) => expect(brokenStrictRule(text)).toBe(false));
 });
 
 describe('chat', () => {
@@ -76,5 +80,12 @@ describe('chat', () => {
     expect((await say('what a match')).status).toBe(201);
     expect((await say('you are an idiot')).status).toBe(422);
     expect((await say('join www.free-tips.com')).status).toBe(422);
+  });
+  it('shows newcomers only recent messages', async () => {
+    const { body } = await say('about the last game');
+    const shown = async () => (await call(server, 'GET', '/api/matches/demo/chat')).body.messages.map((m: any) => m.text);
+    expect(await shown()).toContain('about the last game');
+    await server.db.query("UPDATE chat_messages SET created_at = now() - interval '4 hours' WHERE id = $1", [body.message.id]);
+    expect(await shown()).not.toContain('about the last game');
   });
 });
