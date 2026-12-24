@@ -1,0 +1,30 @@
+import pg from 'pg';
+
+// Postgres bigints arrive as text by default. Ours (seq, ids) stay far below
+// the largest whole number JavaScript can hold exactly, so read them as numbers.
+pg.types.setTypeParser(pg.types.builtins.INT8, Number);
+
+export type Db = pg.Pool;
+export type Tx = pg.PoolClient;
+
+export function createPool(connectionString: string): Db {
+  return new pg.Pool({ connectionString, max: 10, statement_timeout: 5_000, connectionTimeoutMillis: 5_000 });
+}
+
+/** Runs `work` so that either every change in it is saved, or none is. */
+export async function inTransaction<T>(db: Db, work: (tx: Tx) => Promise<T>): Promise<T> {
+  const tx = await db.connect();
+  let broken: Error | undefined;
+  try {
+    await tx.query('BEGIN');
+    const result = await work(tx);
+    await tx.query('COMMIT');
+    return result;
+  } catch (error) {
+    await tx.query('ROLLBACK').catch((e: Error) => { broken = e; });
+    throw error;
+  } finally {
+    // Passing an error throws the connection away instead of reusing a broken one.
+    tx.release(broken);
+  }
+}
