@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
+import { isIP } from 'node:net';
 import path from 'node:path';
 import compress from '@fastify/compress';
 import helmet from '@fastify/helmet';
@@ -31,15 +32,22 @@ export interface RunningApp {
 }
 
 /**
- * The visitor's address. Each proxy in front of us adds one entry to the end
- * of X-Forwarded-For, so only the last few can be trusted. Anything earlier
- * was typed by the visitor and could be fake.
+ * The visitor's address, which the limits count against. Without a proxy it is
+ * the address of the connection. Behind one, that is only the proxy, and the
+ * real address comes in a header. We read just the part the proxy wrote:
+ * anything else was typed by the visitor and could be fake.
  */
-export function clientIp(request: IncomingMessage, trustedHops: number): string {
+export function clientIp(request: IncomingMessage, config: Pick<Config, 'CLIENT_IP_HEADER' | 'TRUST_PROXY_HOPS'>): string {
   const direct = request.socket.remoteAddress ?? 'unknown';
-  if (trustedHops === 0) return direct;
+  if (config.CLIENT_IP_HEADER) {
+    // The host sets this header itself and replaces any value the visitor sent.
+    const value = String(request.headers[config.CLIENT_IP_HEADER] ?? '').trim();
+    return isIP(value) ? value : direct;
+  }
+  if (config.TRUST_PROXY_HOPS === 0) return direct;
+  // Each proxy adds one entry to the end, so only the last few can be trusted.
   const chain = String(request.headers['x-forwarded-for'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  return chain.at(-trustedHops) ?? direct;
+  return chain.at(-config.TRUST_PROXY_HOPS) ?? direct;
 }
 
 /** Which AI services we have keys for, in the order we try them. */
@@ -61,9 +69,8 @@ export async function createApp(config: Config, options: { runDemo?: boolean; pr
   const app = Fastify({
     logger: { level: config.LOG_LEVEL, redact: ['req.headers.authorization'] },
     bodyLimit: 10_240,
-    // The same rule as clientIp above: trust only the proxies we know are there.
-    trustProxy: (_address: string, hop: number) => hop < config.TRUST_PROXY_HOPS,
   });
+  const visitorIp = (request: IncomingMessage) => clientIp(request, config);
   const db = createPool(config.DATABASE_URL);
   // An idle connection dropping is normal. Without this line it would crash the server.
   db.on('error', (err) => app.log.warn({ err }, 'idle database connection dropped'));
@@ -76,7 +83,7 @@ export async function createApp(config: Config, options: { runDemo?: boolean; pr
   if (config.ADMIN_EMAIL && config.ADMIN_PASSWORD) {
     await auth.ensureAdmin(config.ADMIN_EMAIL, config.ADMIN_PASSWORD);
   }
-  const hub = new Hub(db, bus, app.log, (request) => clientIp(request, config.TRUST_PROXY_HOPS));
+  const hub = new Hub(db, bus, app.log, visitorIp);
 
   const ai = new Ai(db, app.log, options.providers ?? aiProviders(config), {
     commentary: config.AI_DAILY_COMMENTARY, summary: 500,
@@ -100,7 +107,9 @@ export async function createApp(config: Config, options: { runDemo?: boolean; pr
     },
   });
   await app.register(compress);
-  await app.register(rateLimit, { max: 600, timeWindow: '1 minute' });
+  await app.register(rateLimit, {
+    max: 600, timeWindow: '1 minute', keyGenerator: (request) => visitorIp(request.raw),
+  });
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
@@ -123,7 +132,7 @@ export async function createApp(config: Config, options: { runDemo?: boolean; pr
     await db.query('SELECT 1');
     return { status: 'ok' };
   });
-  authRoutes(app, auth);
+  authRoutes(app, auth, visitorIp);
   matchRoutes(app, { db, auth, bus, hub });
   predictionRoutes(app, { db, auth });
   chatRoutes(app, { db, auth, bus, ai });

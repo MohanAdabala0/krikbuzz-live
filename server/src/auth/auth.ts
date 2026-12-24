@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { jwtVerify, SignJWT } from 'jose';
 import { z } from 'zod';
@@ -131,10 +132,10 @@ export class Auth {
   }
 }
 
-export function authRoutes(app: FastifyInstance, auth: Auth): void {
+export function authRoutes(app: FastifyInstance, auth: Auth, clientIp: (request: IncomingMessage) => string): void {
   const limit = { config: { rateLimit: { max: 100, timeWindow: '1 minute' } } };
   app.post('/api/auth/signup', limit, async (request, reply) =>
     reply.code(201).send(await auth.signup(request.body)));
-  app.post('/api/auth/login', limit, async (request) => auth.login(request.body, request.ip));
+  app.post('/api/auth/login', limit, async (request) => auth.login(request.body, clientIp(request.raw)));
   app.get('/api/auth/me', async (request) => ({ user: await auth.requireUser(request) }));
 }

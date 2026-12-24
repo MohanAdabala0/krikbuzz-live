@@ -10,6 +10,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().min(0).default(8080),
   BALL_INTERVAL_MS: z.coerce.number().int().min(10).default(2500),
   REDIS_URL: optional(z.string()),
+  CLIENT_IP_HEADER: optional(z.string().toLowerCase()),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   ADMIN_EMAIL: optional(z.email()),
   ADMIN_PASSWORD: optional(z.string().min(12)),
@@ -30,7 +31,9 @@ export type Config = z.infer<typeof schema>;
 
 /** Stops the server at startup, with a clear reason, if a setting is missing or unsafe. */
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
-  const parsed = schema.safeParse(env);
+  // Railway sets RAILWAY_ENVIRONMENT_NAME on every server, and puts the visitor's address in X-Real-IP.
+  const CLIENT_IP_HEADER = env.CLIENT_IP_HEADER || (env.RAILWAY_ENVIRONMENT_NAME ? 'x-real-ip' : '');
+  const parsed = schema.safeParse({ ...env, CLIENT_IP_HEADER });
   if (parsed.success) return parsed.data;
   // Name the setting and the problem, never the value: it may be a secret.
   const problems = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`);

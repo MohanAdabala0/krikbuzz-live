@@ -65,7 +65,7 @@ If balls travel through Redis and one is lost, the hub sees a jump in `seq` and 
 - Tokens prove identity only. The role is read from the database on every request, so removing an admin works immediately. Sign-up ignores any `role` it is sent.
 - All input is validated, all SQL is parameterised, and React escapes all text.
 - A strict Content-Security-Policy allows scripts only from our own files. This protects the token, which lives in `localStorage` because the contract uses Bearer tokens.
-- Requests are limited per address, chat per fan, AI per day, and WebSockets per address and in total.
+- Requests are limited per address, chat per fan, AI per day, and WebSockets per address and in total. Behind a proxy the address comes from the one header the host fills in itself, because visitors can invent the others.
 - Strangers' words go to AI as data in a separate message. AI replies must match a fixed shape and can trigger nothing beyond choosing a lookup or a yes/no.
 
 ## Trade-offs

@@ -24,6 +24,7 @@ The server creates its own tables when it starts. AI keys are optional: without 
 | `npm test` | All tests. Needs Postgres and Redis; see `.github/workflows/test.yml` |
 | `npm run typecheck` | Checks types in the server and the web app |
 | `npm run loadtest -- <url> 50 60` | 50 fans for 60 seconds, some losing their connection. Prints PASS or FAIL |
+| `npm run livecheck -- <url>` | Checks every contract endpoint on a running site. Creates one "Test fan" account |
 
 ## Test logins
 

@@ -1,0 +1,113 @@
+/**
+ * Checks every contract endpoint on a running site, the way the contest would.
+ *
+ *   npm run livecheck -- https://your-app.example
+ *
+ * It creates one fan account called "Test fan" and sends one chat message.
+ */
+import { randomUUID } from 'node:crypto';
+import WebSocket from 'ws';
+
+const base = (process.argv[2] ?? 'http://localhost:8080').replace(/\/$/, '');
+let failed = 0;
+
+function check(name: string, ok: boolean, detail: unknown = '') {
+  if (!ok) failed += 1;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `  -> ${JSON.stringify(detail).slice(0, 300)}`}`);
+}
+
+async function call(method: string, path: string, body?: unknown, token?: string, headers: Record<string, string> = {}) {
+  const response = await fetch(base + path, {
+    method,
+    headers: {
+      ...headers,
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const data: any = await response.json().catch(() => null);
+  return { status: response.status, data, headers: response.headers };
+}
+
+const demo = '/api/matches/demo';
+
+const health = await call('GET', '/api/health');
+check('health', health.status === 200 && health.data?.status === 'ok', health);
+
+const account = { email: `test-${randomUUID()}@example.com`, password: randomUUID(), name: 'Test fan' };
+const signup = await call('POST', '/api/auth/signup', { ...account, role: 'admin' });
+check('signup returns token and user', Boolean(signup.data?.token && signup.data?.user), signup);
+check('signup cannot choose the admin role', signup.data?.user?.role === 'fan', signup.data?.user);
+check('second signup is refused', (await call('POST', '/api/auth/signup', account)).status === 409);
+const login = await call('POST', '/api/auth/login', account);
+check('login returns token and user', Boolean(login.data?.token && login.data?.user), login);
+check('wrong password is refused', (await call('POST', '/api/auth/login', { ...account, password: 'wrong' })).status === 401);
+const token = login.data?.token as string;
+
+const list = await call('GET', '/api/matches');
+check('match list has demo', list.data?.matches?.some((m: any) => m.id === 'demo'), list);
+const { data: { match } } = await call('GET', demo);
+
+const since = Math.max(0, match.lastSeq - 10);
+const { data: { balls } } = await call('GET', `${demo}/balls?since=${since}`);
+check('balls are after since, in order, no gaps', balls.length > 0 && balls.every((b: any, i: number) => b.seq === since + 1 + i), balls.map((b: any) => b.seq));
+
+const seqs = await new Promise<number[]>((resolve, reject) => {
+  const got: number[] = [];
+  const socket = new WebSocket(`${base.replace(/^http/, 'ws')}/ws?matchId=demo&since=${since}`);
+  socket.on('error', reject);
+  socket.on('message', (raw) => {
+    const m = JSON.parse(String(raw));
+    if (m.type === 'ball') got.push(m.seq);
+  });
+  setTimeout(() => { socket.close(); resolve(got); }, 7_000);
+});
+check('websocket replays, then stays live', seqs.length > 10 && seqs.every((s, i) => s === since + 1 + i), seqs);
+
+const { data: { match: now } } = await call('GET', demo);
+if (now.nextOver) {
+  const guess = (over: object, bucket = '6-10', t: string | undefined = token) =>
+    call('POST', `${demo}/predictions`, { ...now.nextOver, ...over, bucket }, t);
+  check('prediction needs a login', (await call('POST', `${demo}/predictions`, { ...now.nextOver, bucket: '6-10' })).status === 401);
+  check('prediction for the next over', (await guess({})).status === 201);
+  check('second prediction is refused', (await guess({}, '11+')).status === 409);
+  check('unknown bucket is refused', (await guess({}, '7-9')).status === 400);
+  if (now.nextOver.over > 1) check('started over is locked', (await guess({ over: now.nextOver.over - 1 })).status === 409);
+} else console.log('skip predictions: this is the last over of a game');
+check('leaderboard', Array.isArray((await call('GET', `${demo}/leaderboard`)).data?.leaderboard));
+
+const say = (text: string) => call('POST', `${demo}/chat`, { text }, token);
+check('chat needs a login', (await call('POST', `${demo}/chat`, { text: 'hi' })).status === 401);
+const said = await say('Hello from the live check');
+check('chat message', said.status === 201, said);
+check('abuse gets 422', (await say('you are a bastard')).status === 422);
+const burst = await Promise.all(Array.from({ length: 6 }, () => say('you are a bastard')));
+check('sixth message in ten seconds gets 429', burst.some((r) => r.status === 429), burst.map((r) => r.status));
+
+const top = await call('POST', `${demo}/ask`, { question: 'who is the top scorer?' });
+check('ask answers', top.status === 200 && top.data?.answered === true, top.data);
+console.log(`     "${top.data?.answer}"`);
+const weather = await call('POST', `${demo}/ask`, { question: 'what is the weather in Delhi?' });
+check('ask refuses what the data cannot say', weather.data?.answered === false, weather.data);
+
+check('simulate without a login', (await call('POST', `${demo}/simulate`, {})).status === 401);
+check('simulate as a fan', (await call('POST', `${demo}/simulate`, {}, token)).status === 403);
+
+// If an invented address were believed, each one would start with a fresh allowance.
+const left: number[] = [];
+for (let i = 1; i <= 3; i++) {
+  const r = await call('GET', '/api/health', undefined, undefined, {
+    'x-forwarded-for': `203.0.113.${i}`, 'x-real-ip': `203.0.113.${i}`,
+  });
+  left.push(Number(r.headers.get('x-ratelimit-remaining')));
+}
+check('a faked address does not reset the rate limit', left[2]! < left[0]!, left);
+
+const recent = (await call('GET', `${demo}/balls?since=${Math.max(0, now.lastSeq - 30)}`)).data.balls as any[];
+const count = (source: string) => recent.filter((b) => b.commentary?.source === source).length;
+console.log(`info commentary on recent balls: ${count('ai')} by AI, ${count('auto')} by template`);
+
+console.log(failed === 0 ? 'PASS' : `FAIL: ${failed} checks`);
+process.exit(failed === 0 ? 0 : 1);

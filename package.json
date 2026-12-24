@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit && tsc -p web",
     "test": "vitest run",
     "loadtest": "tsx scripts/loadtest.ts",
+    "livecheck": "tsx scripts/livecheck.ts",
     "dev:web": "vite web",
     "build": "npm run build:server && vite build web"
   },
