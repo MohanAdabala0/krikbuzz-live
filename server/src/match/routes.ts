@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Auth } from '../auth/auth.js';
-import { BALLS_PER_OVER, formatOvers, requiredRate, runRate } from '../cricket/engine.js';
+import { BALLS_PER_OVER, formatOvers, OVERS_PER_INNINGS, requiredRate, runRate } from '../cricket/engine.js';
 import type { InningsState } from '../cricket/types.js';
 import type { Db } from '../db/pool.js';
 import { ApiError, parse } from '../errors.js';
@@ -64,6 +64,10 @@ async function snapshot(db: Db, id: string) {
       runs: now.runs, wickets: now.wickets, overs: formatOvers(now.legalBalls), legalBalls: now.legalBalls,
       runRate: runRate(now.runs, now.legalBalls), target: now.target, requiredRate: requiredRate(now),
     },
+    // The over fans can predict now: the first one that has not started.
+    nextOver: game.locked_over < OVERS_PER_INNINGS
+      ? { innings: Math.max(1, game.locked_innings), over: game.locked_over + 1 }
+      : game.locked_innings === 1 ? { innings: 2, over: 1 } : null,
     innings: [state.first, state.second].filter((s) => s !== null).map(inningsView),
     previousResult: previous?.result ?? null,
   };

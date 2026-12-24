@@ -53,7 +53,9 @@ export interface GameEndEvent {
   result: string;
 }
 
-export type MatchEvent = BallEvent | OverStartEvent | GameEndEvent;
+export type MatchEvent =
+  | BallEvent | OverStartEvent | OverEndEvent | GameEndEvent | LeaderboardEvent | ChatEvent
+  | CommentaryEvent | SummaryEvent;
 
 /** First message on every connection. */
 export interface HelloEvent {
@@ -70,4 +72,66 @@ export interface PresenceEvent {
   type: 'presence';
   matchId: string;
   online: number;
+}
+
+export const BUCKETS = ['0-5', '6-10', '11+'] as const;
+export type Bucket = (typeof BUCKETS)[number];
+
+export interface LeaderboardRow {
+  rank: number;
+  userId: string;
+  name: string;
+  points: number;
+  predictions: number;
+  exact: number;
+}
+
+/** Sent when an over ends, after its predictions have been scored. */
+export interface OverEndEvent {
+  type: 'over_end';
+  matchId: string;
+  game: number;
+  innings: 1 | 2;
+  over: number;
+  runs: number;
+  bucket: Bucket;
+}
+
+export interface LeaderboardEvent {
+  type: 'leaderboard';
+  matchId: string;
+  leaderboard: LeaderboardRow[];
+}
+
+export interface ChatMessage {
+  id: number;
+  userId: string;
+  name: string;
+  text: string;
+  at: string;
+}
+
+export interface ChatEvent {
+  type: 'chat';
+  matchId: string;
+  message: ChatMessage;
+}
+
+/** Arrives after its ball, because writing it must never hold the ball up. */
+export interface CommentaryEvent {
+  type: 'commentary';
+  matchId: string;
+  seq: number;
+  text: string;
+  source: 'ai' | 'auto';
+}
+
+export interface SummaryEvent {
+  type: 'innings_summary';
+  matchId: string;
+  game: number;
+  innings: 1 | 2;
+  summary: string;
+  highlights: string[];
+  source: 'ai' | 'auto';
 }

@@ -4,6 +4,7 @@ import { applyDelivery, BALLS_PER_OVER, describeResult, startOver } from '../cri
 import { planOver, type Rng, secureRng } from '../cricket/simulate.js';
 import type { Delivery } from '../cricket/types.js';
 import { type Db, inTransaction } from '../db/pool.js';
+import { bucketFor, leaderboard, scoreOver, voidUnplayed } from '../predictions/predictions.js';
 import type { Bus } from '../realtime/bus.js';
 import {
   ballsOfGame, type BallRow, claimSeq, createGame, currentInnings, type GameRow, type GameState,
@@ -160,9 +161,16 @@ export class MatchRunner {
       target: after.target, bowled_at: new Date(),
     };
 
+    // An innings can also end mid-over. That over still counts, with the runs it had.
+    const overEnded = after.bowler === null || after.complete;
+    let scored = 0;
+
+    // The ball, the points it decides and any new game are saved together or not at all.
     const nextGame = await inTransaction(this.db, async (tx) => {
       await claimSeq(tx, this.matchId, p.lastSeq);
       await insertBall(tx, row);
+      if (overEnded) scored = await scoreOver(tx, p.game.id, after.number, row.over_no, after.overRuns);
+      if (after.complete) await voidUnplayed(tx, p.game.id, after.number);
       if (result === null) return null;
       await tx.query('UPDATE games SET result = $2, ended_at = now() WHERE id = $1', [p.game.id, result]);
       return createGame(tx, this.matchId, p.game, row.seq + 1);
@@ -173,6 +181,16 @@ export class MatchRunner {
     p.lastSeq = row.seq;
     p.plan.shift();
     p.state = state;
+    if (overEnded) {
+      this.bus.publish({
+        kind: 'event',
+        event: {
+          type: 'over_end', matchId: this.matchId, game: p.game.number, innings: after.number,
+          over: row.over_no, runs: after.overRuns, bucket: bucketFor(after.overRuns),
+        },
+      });
+      if (scored > 0) this.announceLeaderboard();
+    }
     if (nextGame && result !== null) {
       this.bus.publish({
         kind: 'event',
@@ -182,6 +200,15 @@ export class MatchRunner {
       p.state = startGame(nextGame);
       p.plan = [];
     }
+  }
+
+  /** Runs on the side: a slow leaderboard must not delay the next ball. */
+  private announceLeaderboard(): void {
+    leaderboard(this.db, this.matchId).then(
+      (rows) => this.bus.publish({
+        kind: 'event', event: { type: 'leaderboard', matchId: this.matchId, leaderboard: rows },
+      }),
+      (err: unknown) => this.log.warn({ err }, 'could not announce the leaderboard'));
   }
 
   /** Locks predictions first, and only then decides what happens in the over. */

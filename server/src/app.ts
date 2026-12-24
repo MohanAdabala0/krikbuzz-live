@@ -9,6 +9,7 @@ import { migrate } from './db/migrate.js';
 import { ApiError } from './errors.js';
 import { matchRoutes } from './match/routes.js';
 import { MatchRunner } from './match/runner.js';
+import { predictionRoutes } from './predictions/predictions.js';
 import { type Bus, LocalBus, RedisBus } from './realtime/bus.js';
 import { Hub } from './realtime/hub.js';
 
@@ -88,6 +89,7 @@ export async function createApp(config: Config, options: { runDemo?: boolean } =
   });
   authRoutes(app, auth);
   matchRoutes(app, { db, auth, bus, hub });
+  predictionRoutes(app, { db, auth });
 
   await app.ready();
   await hub.start(app.server);
