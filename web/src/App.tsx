@@ -5,14 +5,17 @@ import { api, type MyPrediction, type NextOver, RequestError, type Session } fro
 import { Announcer } from './components/Announcer.js';
 import { Ask } from './components/Ask.js';
 import { AuthDialog } from './components/AuthDialog.js';
+import { CatchUpCard } from './components/CatchUpCard.js';
 import { Chat } from './components/Chat.js';
 import { Feed } from './components/Feed.js';
 import { Glossary } from './components/Glossary.js';
-import { Leaderboard } from './components/Leaderboard.js';
+import { MatchGraph } from './components/MatchGraph.js';
 import { Predict } from './components/Predict.js';
+import { inviteCode, Ranks } from './components/Ranks.js';
 import { Scoreboard } from './components/Scoreboard.js';
 import { Scorecard } from './components/Scorecard.js';
 import { Tabs } from './components/Tabs.js';
+import { useCatchUp } from './useCatchUp.js';
 import { useMatch } from './useMatch.js';
 import { useSession } from './useSession.js';
 
@@ -25,12 +28,14 @@ type TabId = (typeof TABS)[number]['id'];
 export function App() {
   const match = useMatch();
   const [session, setSession] = useSession();
-  const [tab, setTab] = useState<TabId>('live');
+  const [tab, setTab] = useState<TabId>(() => (inviteCode() ? 'ranks' : 'live'));
   const [mine, setMine] = useState<MyPrediction[]>([]);
   const [glossary, setGlossary] = useState(false);
   /** Set while the login box is open. Called with the session, or null if the fan closed it. */
   const [answerLogin, setAnswerLogin] = useState<((session: Session | null) => void) | null>(null);
   const game = useMemo(() => gameFromEvents(match.balls), [match.balls]);
+
+  const [news, closeNews] = useCatchUp(match.balls.at(-1)?.seq ?? 0, match.connection === 'live');
 
   const token = session?.token;
   const loadMine = useCallback(async () => {
@@ -91,9 +96,9 @@ export function App() {
 
   const panels = {
     live: <Feed match={match} onExplain={() => setGlossary(true)} />,
-    card: <Scorecard game={game} />,
+    card: <><MatchGraph balls={match.balls} /><Scorecard game={game} /></>,
     chat: <Chat messages={match.chat} userId={session?.user.id} requireLogin={requireLogin} />,
-    ranks: <Leaderboard rows={match.leaderboard} userId={session?.user.id} />,
+    ranks: <Ranks rows={match.leaderboard} session={session} requireLogin={requireLogin} />,
     ask: <Ask />,
   };
 
@@ -109,6 +114,7 @@ export function App() {
       <main className="layout" data-tab={tab}>
         <div className="stage">
           <Scoreboard match={match} game={game} />
+          {news && <CatchUpCard news={news} onClose={closeNews} />}
           <Predict match={match} mine={mine} loggedIn={session !== null} userId={session?.user.id}
             onPredict={predict} />
           {session?.user.role === 'admin' && <AdminBar token={session.token} />}

@@ -40,6 +40,12 @@ The phone sends the last `seq` it saw. The hub holds the replay window in memory
 
 If balls travel through Redis and one is lost, the hub sees a jump in `seq` and reads the missing balls from Postgres before continuing.
 
+If Redis stops completely, a server that has heard nothing for five seconds reads new balls from Postgres itself. Fans get them late, but they get them all.
+
+## How the win chance is worked out
+
+`shared/cricket/winChance.ts` works backwards. After the last ball the winner is known. One ball earlier, the chance is the average of what each possible ball would lead to, weighted by how often that kind of ball happens. Repeating that step reaches the first ball. The simulator uses the same odds, and a test plays 1,500 matches to check that the predictions come true about as often as they say. It uses only the public score, never the balls already decided for the over.
+
 ## How AI is stopped from inventing stats
 
 - **Ask the match:** AI never writes the answer. It only chooses from a fixed list of lookups (`server/src/ai/lookups.ts`). Our code reads the database and writes the sentence. If no lookup fits, the app refuses.
@@ -58,6 +64,8 @@ If balls travel through Redis and one is lost, the hub sees a jump in `seq` and 
 | `chat_messages` | Text and moderation result | Status is pending, allowed or blocked |
 | `commentary`, `innings_summaries` | Text, and whether AI or a template wrote it | One per ball; one per innings |
 | `ai_usage` | Requests and tokens per day | |
+| `leagues`, `league_members` | Private leagues and who is in them | Unique code; one membership per fan |
+| `push_subscriptions`, `push_keys` | Phones that asked for alerts, and our signing keys | Alerts expire after an hour; one key pair |
 
 ## Security
 
@@ -66,6 +74,8 @@ If balls travel through Redis and one is lost, the hub sees a jump in `seq` and 
 - All input is validated, all SQL is parameterised, and React escapes all text.
 - A strict Content-Security-Policy allows scripts only from our own files. This protects the token, which lives in `localStorage` because the contract uses Bearer tokens.
 - Requests are limited per address, chat per fan, AI per day, and WebSockets per address and in total. Behind a proxy the address comes from the one header the host fills in itself, because visitors can invent the others.
+- We send wicket alerts to an address the visitor gives us, so only the known push services are accepted. Otherwise anyone could make our server call private addresses.
+- League codes are 8 random characters from secure randomness, joining is rate limited, and only members can see a league's table.
 - Strangers' words go to AI as data in a separate message. AI replies must match a fixed shape and can trigger nothing beyond choosing a lookup or a yes/no.
 
 ## Trade-offs

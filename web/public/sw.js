@@ -31,3 +31,20 @@ self.addEventListener('fetch', (event) => {
     }).catch(() => caches.match('/')));
   }
 });
+
+/** A wicket fell. This runs even when the site is closed. */
+self.addEventListener('push', (event) => {
+  let news;
+  try { news = event.data.json(); } catch { return; }
+  event.waitUntil(self.registration.showNotification(news.title, {
+    body: news.body, icon: '/icon-192.png', badge: '/badge.png',
+    // Each wicket replaces the one before, so a phone never fills up with old alerts.
+    tag: 'wicket', renotify: true,
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window' }).then((open) =>
+    (open[0] ? open[0].focus() : self.clients.openWindow('/'))));
+});

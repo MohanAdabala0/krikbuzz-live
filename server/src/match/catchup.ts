@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { CatchUp } from '../../../shared/events.js';
 import { formatOvers } from '../../../shared/cricket/engine.js';
-import type { Db } from '../db/pool.js';
+import { type Db, inTransaction, type Tx } from '../db/pool.js';
 import { ApiError, parse } from '../errors.js';
 import { getMatch, recentGames, teamByShort } from './repo.js';
 
@@ -13,7 +13,15 @@ const query = z.object({ since: z.coerce.number().int().min(0).max(Number.MAX_SA
  * What happened after ball `since`, counted by the database. No AI writes any
  * of it, so it cannot be wrong, and it costs nothing.
  */
-export async function catchUp(db: Db, matchId: string, since: number): Promise<CatchUp> {
+export function catchUp(db: Db, matchId: string, since: number): Promise<CatchUp> {
+  return inTransaction(db, async (tx) => {
+    // Every query below sees the match as it was at one instant, even if a ball is bowled in between.
+    await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+    return collect(tx, matchId, since);
+  });
+}
+
+async function collect(db: Tx, matchId: string, since: number): Promise<CatchUp> {
   const match = await getMatch(db, matchId);
   if (!match) throw new ApiError(404, 'MATCH_NOT_FOUND', 'There is no such match.');
   const [game] = await recentGames(db, matchId, 1);

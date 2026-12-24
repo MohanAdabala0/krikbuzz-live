@@ -41,10 +41,14 @@ _The admin and fan logins will be added before submission._ Anyone can also crea
 | M5 | Fan chat, rate limit, moderation | Done. Word rules first, then AI |
 | M6 | AI commentary and Ask the match | Done, with Gemini. A template line is used when AI is slow or its line fails the fact check |
 | M7 | Mobile UI, states, accessibility | Done |
-| G1 | Two servers with Redis | Built and tested locally |
+| G1 | Two servers with Redis | Built and tested locally. Not switched on for the live link yet |
 | G2 | AI innings summary | Done, with Gemini |
+| Bonus | Wicket push notifications | Built and tested with a pretend push service. Not yet tried on a real phone |
 | Bonus | Offline scorecard (PWA) | Done |
 | Bonus | Voice "Ask the match" | Built for browsers with speech recognition. Not yet tried on a real phone |
+| Extra | Win-chance meter and match graphs | Done. Worked out from the score, not by AI |
+| Extra | "While you were away" summary | Done |
+| Extra | Private friends leagues with a join code | Done |
 
 ## API
 
@@ -62,6 +66,12 @@ All bodies are JSON. Errors look like `{ "error": { "code": "OVER_LOCKED", "mess
 | `GET /api/matches/:id/leaderboard` | anyone | Top 20 |
 | `POST /api/matches/:id/chat` | fan | `{ text }`. 422 if blocked, 429 if too fast |
 | `POST /api/matches/:id/ask` | anyone | `{ question }` gives `{ answer }` |
+| `GET /api/matches/:id/catch-up?since=<seq>` | anyone | What a returning fan missed |
+| `POST /api/matches/:id/alerts`, `.../alerts/off` | anyone | Wicket alerts for one hour. The body is the browser's push subscription |
+| `GET /api/push/key` | anyone | The public key browsers need to subscribe |
+| `GET`, `POST /api/matches/:id/leagues` | fan | Your leagues, or start one with `{ name }` |
+| `POST /api/leagues/join` | fan | `{ code }` |
+| `GET /api/leagues/:id/leaderboard`, `POST /api/leagues/:id/leave` | member | |
 | `POST /api/matches/:id/simulate` | admin | Bowls up to 6 balls early |
 
 Choices where the brief left room:

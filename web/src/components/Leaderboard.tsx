@@ -1,10 +1,10 @@
 import type { LeaderboardRow } from '../../../shared/events.js';
 
-export function Leaderboard({ rows, userId }: { rows: LeaderboardRow[]; userId: string | undefined }) {
+export function Leaderboard({ rows, userId, title }: { rows: LeaderboardRow[]; userId: string | undefined; title: string }) {
   if (rows.length === 0) return <p className="empty">Nobody has scored yet. Predict the next over and take first place.</p>;
   return (
     <table className="ranks">
-      <caption>Prediction points</caption>
+      <caption>{title}</caption>
       <thead><tr><th scope="col">Rank</th><th scope="col">Fan</th><th scope="col">Spot on</th><th scope="col">Points</th></tr></thead>
       <tbody>
         {rows.map((r) => (

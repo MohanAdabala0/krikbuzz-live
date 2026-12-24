@@ -17,29 +17,48 @@ const wsBase = base.replace(/^http/, 'ws').replace(/\/$/, '');
 interface Arrival { seq: number; at: number; bowledAt: number; live: boolean }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Which servers answered. More than one means the work is shared. */
+const servers = new Set<string>();
+/** Attempts to come back that failed and were repeated. */
+const retries: string[] = [];
+
 class Fan {
   readonly arrivals: Arrival[] = [];
   private socket!: WebSocket;
   private liveFrom = Infinity;
+  get connected() { return this.joined; }
+  private joined = false;
+  private returning: Promise<void> | null = null;
   constructor(private last: number | null) {}
 
   connect(): Promise<void> {
     const since = this.last === null ? '' : `&since=${this.last}`;
     const socket = new WebSocket(`${wsBase}/ws?matchId=demo${since}`);
     this.socket = socket;
+    socket.on('close', () => { if (this.joined && this.socket === socket) { this.joined = false; void this.reconnect(); } });
     return new Promise((resolve, reject) => {
       socket.on('unexpected-response', (_request, response) => reject(new Error(`refused with ${response.statusCode}`)));
       socket.on('error', reject);
       socket.on('message', (raw) => {
         const m = JSON.parse(String(raw));
-        if (m.type === 'hello') { this.liveFrom = m.lastSeq; this.last ??= m.lastSeq; resolve(); }
+        if (m.type === 'hello') { this.joined = true; servers.add(m.server); this.liveFrom = m.lastSeq; this.last ??= m.lastSeq; resolve(); }
         if (m.type !== 'ball') return;
         this.last = m.seq;
         this.arrivals.push({ seq: m.seq, at: Date.now(), bowledAt: Date.parse(m.at), live: m.seq > this.liveFrom });
       });
     });
   }
-  drop() { this.socket.removeAllListeners('message'); this.socket.terminate(); }
+  drop() { this.joined = false; this.socket.removeAllListeners(); this.socket.on('error', () => {}); this.socket.terminate(); }
+
+  /** Like the real app: keep trying, whatever the reason the connection went away, but only once at a time. */
+  reconnect(): Promise<void> {
+    return (this.returning ??= (async () => {
+      for (;;) {
+        try { return await this.connect(); } catch (err) { retries.push((err as Error).message); }
+        await wait(500 + Math.random() * 500);
+      }
+    })().finally(() => { this.returning = null; }));
+  }
 }
 
 // Everyone starts from the same ball, so everyone should end with the same list.
@@ -65,9 +84,11 @@ const end = Date.now() + Number(seconds) * 1000;
 await Promise.all(fans.filter((_, i) => i % 5 === 0).map(async (fan, i) => {
   while (Date.now() < end - 6000) {
     await wait(3000 + (i % 10) * 317);
+    // A server may have dropped this fan already. Then they are on their way back.
+    if (!fan.connected) continue;
     fan.drop();
     await wait(1000 + (i % 10) * 411);
-    await fan.connect().catch(noteRefusal);
+    await fan.reconnect();
   }
 }));
 await wait(Math.max(0, end - Date.now()));
@@ -90,15 +111,17 @@ const spread = stats(live.map((a) => a.at - firstSeen.get(a.seq)!));
 const times = [...firstSeen.values()].sort((a, b) => a - b);
 const gaps = stats(times.slice(1).map((t, i) => t - times[i]!));
 
+console.log(`servers that answered: ${servers.size}`);
 console.log(`balls: ${expected.length}, live deliveries: ${live.length}`);
 console.log('ms from bowled to received  ', delay);
 console.log('ms between first and last fan', spread);
 console.log('ms between balls            ', gaps);
 const late = live.filter((a) => a.at - a.bowledAt >= 1000);
 console.log(`deliveries over 1 second: ${late.length} of ${live.length}, on ${new Set(late.map((a) => a.seq)).size} different balls`);
-console.log(`reconnections refused: ${refusals.length}`);
+console.log(`reconnections that needed another try: ${retries.length}${retries.length ? ` (${[...new Set(retries)].join(', ')})` : ''}`);
 console.log(`longest pause on the computer running this test: ${Math.round(testerLag.max / 1e6)} ms`);
+for (const f of broken.slice(0, 3)) console.log('  example:', f.arrivals.map((a) => a.seq).join(' '));
 console.log(`fans with a gap, repeat or wrong order: ${broken.length}`);
-const pass = expected.length > 0 && refusals.length === 0 && broken.length === 0 && delay.max! < 1000 && gaps.max! < 3000;
+const pass = expected.length > 0 && broken.length === 0 && delay.max! < 1000 && gaps.max! < 3000;
 console.log(pass ? 'PASS' : 'FAIL');
 process.exit(pass ? 0 : 1);

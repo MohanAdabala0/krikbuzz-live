@@ -2,6 +2,7 @@ import { formatOvers, MAX_LEGAL_BALLS, requiredRate, runRate } from '../../../sh
 import { currentInnings, type GameState } from '../../../shared/cricket/game.js';
 import type { Connection, MatchStore } from '../useMatch.js';
 import { BallMark } from './BallMark.js';
+import { WinMeter } from './WinMeter.js';
 
 const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
 
@@ -36,6 +37,7 @@ export function Scoreboard({ match, game }: { match: MatchStore; game: GameState
           : s.complete ? 'Innings complete'
             : <>Need <b>{s.target - s.runs}</b> from <b>{ballsLeft}</b> balls, at <b>{need?.toFixed(2)}</b> an over</>}
       </p>
+      <WinMeter ball={last} />
       <dl className="crease">
         <div><dt>{striker.name} <abbr title="on strike">*</abbr></dt><dd>{striker.runs} <span>({striker.balls})</span></dd></div>
         <div><dt>{partner.name}</dt><dd>{partner.runs} <span>({partner.balls})</span></dd></div>

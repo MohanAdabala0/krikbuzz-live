@@ -1,4 +1,4 @@
-import type { Bucket, ChatMessage, BallEvent, LeaderboardRow, SummaryEvent } from '../../shared/events.js';
+import type { Bucket, CatchUp, ChatMessage, BallEvent, LeaderboardRow, SummaryEvent } from '../../shared/events.js';
 import type { NextOver } from '../../shared/cricket/overs.js';
 
 export interface User { id: string; email: string; name: string; role: 'fan' | 'admin' }
@@ -12,6 +12,7 @@ export interface MyPrediction {
   game: number; innings: 1 | 2; over: number; bucket: Bucket;
   overRuns: number | null; points: 0 | 3 | 10 | null; void: boolean;
 }
+export interface League { id: string; code: string; name: string; members: number }
 export type Summary = Omit<SummaryEvent, 'type' | 'matchId'>;
 
 /** A problem with words we can show to the fan. */
@@ -51,6 +52,18 @@ export const api = {
   leaderboard: async () => (await request<{ leaderboard: LeaderboardRow[] }>(`${MATCH}/leaderboard`)).leaderboard,
   chat: async () => (await request<{ messages: ChatMessage[] }>(`${MATCH}/chat`)).messages,
   summaries: async () => (await request<{ summaries: Summary[] }>(`${MATCH}/summaries`)).summaries,
+  catchUp: (since: number) => request<CatchUp>(`${MATCH}/catch-up?since=${since}`),
+  pushKey: () => request<{ publicKey: string }>('/api/push/key'),
+  alertsOn: (subscription: PushSubscriptionJSON) => request<{ until: string }>(`${MATCH}/alerts`, { body: subscription }),
+  alertsOff: (endpoint: string) => request(`${MATCH}/alerts/off`, { body: { endpoint } }),
+  leagues: async (token: string) => (await request<{ leagues: League[] }>(`${MATCH}/leagues`, { token })).leagues,
+  createLeague: async (token: string, name: string) =>
+    (await request<{ league: League }>(`${MATCH}/leagues`, { token, body: { name } })).league,
+  joinLeague: async (token: string, code: string) =>
+    (await request<{ league: League }>('/api/leagues/join', { token, body: { code } })).league,
+  leaveLeague: (token: string, id: string) => request(`/api/leagues/${id}/leave`, { token, body: {} }),
+  leagueTable: async (token: string, id: string) =>
+    (await request<{ leaderboard: LeaderboardRow[] }>(`/api/leagues/${id}/leaderboard`, { token })).leaderboard,
   myPredictions: async (token: string) =>
     (await request<{ predictions: MyPrediction[] }>(`${MATCH}/predictions`, { token })).predictions,
   signup: (body: { email: string; password: string; name: string }) => request<Session>('/api/auth/signup', { body }),

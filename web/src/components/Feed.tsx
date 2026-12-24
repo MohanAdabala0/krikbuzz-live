@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { MatchStore } from '../useMatch.js';
+import { Alerts } from './Alerts.js';
 import { BallMark } from './BallMark.js';
 
 const PAGE = 5;
@@ -15,6 +16,7 @@ export function Feed({ match, onExplain }: { match: MatchStore; onExplain: () =>
         <p>Lines marked AI are written from the ball data.</p>
         <button className="link" onClick={onExplain}>New to cricket?</button>
       </div>
+      <Alerts />
       {summary && (
         <section className="summary">
           <h3>Innings {summary.innings} in three moments</h3>

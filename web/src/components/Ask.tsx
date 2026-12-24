@@ -18,6 +18,15 @@ type RecognitionClass = new () => Recognition;
 const w = window as unknown as { SpeechRecognition?: RecognitionClass; webkitSpeechRecognition?: RecognitionClass };
 const SpeechInput = w.SpeechRecognition ?? w.webkitSpeechRecognition;
 
+/** Someone who asked by voice may not be looking at the screen, so answer the same way. */
+function say(answer: string) {
+  if (!('speechSynthesis' in window)) return;
+  const words = new SpeechSynthesisUtterance(answer);
+  words.lang = 'en-IN';
+  speechSynthesis.cancel();
+  speechSynthesis.speak(words);
+}
+
 export function Ask() {
   const [question, setQuestion] = useState('');
   const [log, setLog] = useState<Exchange[]>([]);
@@ -26,9 +35,9 @@ export function Ask() {
   const [listening, setListening] = useState(false);
   const busy = log[0]?.answer === null;
 
-  useEffect(() => () => mic.current?.stop(), []);
+  useEffect(() => () => { mic.current?.stop(); window.speechSynthesis?.cancel(); }, []);
 
-  async function ask(text: string) {
+  async function ask(text: string, aloud = false) {
     const q = text.trim();
     if (!q || busy) return;
     const id = Date.now();
@@ -37,7 +46,9 @@ export function Ask() {
     const finish = (answer: string, failed = false) =>
       setLog((l) => l.map((x) => (x.id === id ? { ...x, answer, failed } : x)));
     try {
-      finish((await api.ask(q)).answer);
+      const { answer } = await api.ask(q);
+      finish(answer);
+      if (aloud) say(answer);
     } catch (e) {
       finish((e as Error).message, true);
     }
@@ -48,10 +59,12 @@ export function Ask() {
     if (mic.current) return mic.current.stop();
     const r = new SpeechInput();
     r.lang = 'en-IN';
-    r.onresult = (e) => void ask(e.results[0]![0]!.transcript);
+    r.onresult = (e) => void ask(e.results[0]![0]!.transcript, true);
     r.onend = () => { mic.current = null; setListening(false); };
     r.onerror = (e) => setVoiceNote(e.error === 'not-allowed'
       ? 'Allow the microphone in your browser to ask by voice.' : "We didn't catch that. Try again or type it.");
+    // Stop talking before listening, or the phone hears itself.
+    window.speechSynthesis?.cancel();
     mic.current = r;
     setVoiceNote('');
     setListening(true);

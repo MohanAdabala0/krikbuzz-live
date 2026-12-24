@@ -102,6 +102,19 @@ console.log(`     "${top.data?.answer}"`);
 const weather = await call('POST', `${demo}/ask`, { question: 'what is the weather in Delhi?' });
 check('ask refuses what the data cannot say', weather.data?.answered === false, weather.data);
 
+const missed = await call('GET', `${demo}/catch-up?since=${Math.max(0, now.lastSeq - 40)}`);
+check('catch-up', missed.status === 200 && missed.data?.balls >= 40, missed);
+check('win chance on every ball', balls.every((b: any) => b.winChance >= 0 && b.winChance <= 1));
+const made = await call('POST', `${demo}/leagues`, { name: 'Live check' }, token);
+check('start a league', made.status === 201, made);
+const league = `/api/leagues/${made.data?.league?.id}`;
+check('league table is for members', (await call('GET', `${league}/leaderboard`)).status === 401
+  && (await call('GET', `${league}/leaderboard`, undefined, token)).status === 200);
+check('leave the league', (await call('POST', `${league}/leave`, {}, token)).status === 200);
+check('alerts have a key', (await call('GET', '/api/push/key')).data?.publicKey?.length === 87);
+const inward = { endpoint: 'https://169.254.169.254/', keys: { p256dh: 'x', auth: 'x' } };
+check('alerts refuse an address that is not a push service', (await call('POST', `${demo}/alerts`, inward)).status === 400);
+
 check('simulate without a login', (await call('POST', `${demo}/simulate`, {})).status === 401);
 check('simulate as a fan', (await call('POST', `${demo}/simulate`, {}, token)).status === 403);
 
