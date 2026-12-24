@@ -10,6 +10,8 @@ import type { Bus } from './bus.js';
 
 const PING_MS = 25_000;
 const PRESENCE_MS = 5_000;
+/** No news for this long means Redis may be down, so look in the database instead. */
+const QUIET_MS = 5_000;
 const MAX_CONNECTIONS = 5_000;
 const MAX_PER_IP = 200;
 /** A phone this far behind is cut off. It reconnects and replays instead of eating our memory. */
@@ -29,6 +31,8 @@ interface Room {
   /** Every ball that can be replayed, with its ready-to-send text. Always in order, with no gaps. */
   recent: { ball: BallEvent; json: string }[];
   lastSeq: number;
+  /** When we last heard of a ball. */
+  lastBallAt: number;
   /** Makes incoming balls wait their turn while a gap is being repaired. */
   queue: Promise<void>;
   announcedOnline: number;
@@ -66,7 +70,7 @@ export class Hub {
     const loading: Promise<void>[] = [];
     for (const { id } of await listMatches(this.db)) {
       const room: Room = {
-        matchId: id, clients: new Set(), recent: [], lastSeq: 0, queue: Promise.resolve(), announcedOnline: -1,
+        matchId: id, clients: new Set(), recent: [], lastSeq: 0, lastBallAt: Date.now(), queue: Promise.resolve(), announcedOnline: -1,
         onlineByServer: new Map(),
       };
       this.rooms.set(id, room);
@@ -84,6 +88,7 @@ export class Hub {
     this.timers.push(
       setInterval(() => this.checkAlive(), PING_MS),
       setInterval(() => this.announcePresence(), PRESENCE_MS),
+      setInterval(() => this.breakSilence(), 1_000),
     );
   }
 
@@ -128,6 +133,15 @@ export class Hub {
     for (const ball of balls) this.addBall(room, ball);
   }
 
+  /** Keeps balls coming to this server's fans when another server bowls and Redis between us is down. */
+  private breakSilence(): void {
+    for (const room of this.rooms.values()) {
+      if (room.clients.size === 0 || Date.now() - room.lastBallAt < QUIET_MS) continue;
+      room.queue = room.queue.then(() => this.fill(room))
+        .catch((err: unknown) => this.log.warn({ err }, 'could not check for missed balls'));
+    }
+  }
+
   private addBall(room: Room, ball: BallEvent): void {
     if (ball.seq <= room.lastSeq) return;
     const json = JSON.stringify(ball);
@@ -135,6 +149,7 @@ export class Hub {
     room.recent.push({ ball, json });
     if (newGame) room.recent = room.recent.filter((r) => r.ball.game > ball.game - REPLAY_GAMES);
     room.lastSeq = ball.seq;
+    room.lastBallAt = Date.now();
     for (const client of room.clients) {
       if (client.lastSent >= ball.seq) continue;
       client.lastSent = ball.seq;
@@ -198,7 +213,7 @@ export class Hub {
     const client: Client = { socket, ip, lastSent: room.lastSeq, alive: true };
 
     const hello: HelloEvent = {
-      type: 'hello', matchId: room.matchId, lastSeq: room.lastSeq, oldestSeq, truncated: from < oldestSeq - 1,
+      type: 'hello', matchId: room.matchId, server: this.serverId.slice(0, 8), lastSeq: room.lastSeq, oldestSeq, truncated: from < oldestSeq - 1,
     };
     socket.send(JSON.stringify(hello));
     // seq has no gaps, so the first missed ball's place in the list is simple arithmetic.

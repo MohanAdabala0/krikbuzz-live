@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { applyDelivery, MAX_OVERS_PER_BOWLER, BALLS_PER_OVER, startOver } from '../../../shared/cricket/engine.js';
+import { ballKinds, batRuns, BYES, LEG_BYES, WIDES } from '../../../shared/cricket/odds.js';
 import type { Delivery, InningsState, Wicket } from '../../../shared/cricket/types.js';
 
 /** Returns a number from 0 up to, but not including, 1. */
@@ -54,33 +55,21 @@ const NOTHING: Delivery = { bat: 0, wides: 0, noBalls: 0, byes: 0, legByes: 0, w
 /** Invents one believable ball for the current match situation. */
 export function nextDelivery(state: InningsState, rng: Rng): Delivery {
   const over = Math.floor(state.legalBalls / BALLS_PER_OVER);
-  const deathOvers = over >= 16;
-  const powerplay = over < 6;
-  const tail = state.striker >= 7;
-  // More risk late in the innings: more boundaries, but more wickets too.
-  const attack = deathOvers ? 1.5 : powerplay ? 1.2 : 1;
-
-  const outcome = weighted(rng, [
-    ['wide', 3.5], ['noBall', 0.7], ['bye', 0.7], ['legBye', 1.6],
-    ['wicket', (tail ? 9 : 4.4) * (deathOvers ? 1.5 : 1)],
-    ['runs', 89],
-  ] as const);
+  const situation = { over, tail: state.striker >= 7 };
+  const outcome = weighted(rng, ballKinds(situation));
 
   const fielder = () => pick(rng, state.bowling.players.filter((p) => p !== state.bowler));
-  const batRuns = () => weighted(rng, [
-    [0, tail ? 48 : 34], [1, 37], [2, 7.5], [3, 0.5],
-    [4, (tail ? 6 : 12) * attack], [6, (tail ? 2.5 : 5.5) * attack],
-  ] as const);
+  const offTheBat = () => weighted(rng, batRuns(situation));
 
   switch (outcome) {
     case 'wide':
-      return { ...NOTHING, wides: weighted(rng, [[1, 92], [2, 5], [5, 3]] as const) };
+      return { ...NOTHING, wides: weighted(rng, WIDES) };
     case 'noBall':
-      return { ...NOTHING, noBalls: 1, bat: batRuns() };
+      return { ...NOTHING, noBalls: 1, bat: offTheBat() };
     case 'bye':
-      return { ...NOTHING, byes: weighted(rng, [[1, 80], [4, 20]] as const) };
+      return { ...NOTHING, byes: weighted(rng, BYES) };
     case 'legBye':
-      return { ...NOTHING, legByes: weighted(rng, [[1, 85], [2, 10], [4, 5]] as const) };
+      return { ...NOTHING, legByes: weighted(rng, LEG_BYES) };
     case 'wicket': {
       const kind = state.freeHit ? 'run out' : weighted(rng, [
         ['caught', 60], ['bowled', 19], ['lbw', 11], ['run out', 7], ['stumped', 3],
@@ -93,7 +82,7 @@ export function nextDelivery(state: InningsState, rng: Rng): Delivery {
       return { ...NOTHING, bat: kind === 'run out' && rng() < 0.4 ? 1 : 0, wicket };
     }
     case 'runs':
-      return { ...NOTHING, bat: batRuns() };
+      return { ...NOTHING, bat: offTheBat() };
   }
 }
 

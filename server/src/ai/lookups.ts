@@ -1,3 +1,4 @@
+import { winChance } from '../../../shared/cricket/winChance.js';
 import {
   BALLS_PER_OVER, formatOvers, MAX_LEGAL_BALLS, MAX_WICKETS, requiredRate, runRate,
 } from '../../../shared/cricket/engine.js';
@@ -70,7 +71,7 @@ export const LOOKUPS = {
     answer: (m) => {
       const s = currentInnings(m.state);
       if (s.target === null) return `It is the first innings, so nobody is ahead yet. ${scoreLine(s)}.`;
-      return `${scoreLine(s)}. They need ${plural(Math.max(0, s.target - s.runs), 'run')} from ${plural(MAX_LEGAL_BALLS - s.legalBalls, 'ball')} with ${plural(MAX_WICKETS - s.wickets, 'wicket')} left.`;
+      return `${scoreLine(s)}. They need ${plural(Math.max(0, s.target - s.runs), 'run')} from ${plural(MAX_LEGAL_BALLS - s.legalBalls, 'ball')} with ${plural(MAX_WICKETS - s.wickets, 'wicket')} left. The win-chance meter gives them ${Math.round(winChance(s) * 100)}%.`;
     },
   },
   top_scorer: {

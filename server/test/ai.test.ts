@@ -11,7 +11,7 @@ const four: BallEvent = {
   over: 2, ball: 1, isLegal: true, batter: 'Arjun Velkar', nonStriker: 'Rohan Desikan', bowler: 'Imran Qadri',
   runs: 4, batRuns: 4, extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 }, wicket: null,
   score: { runs: 12, wickets: 0, overs: '1.1', legalBalls: 7, runRate: 10.29, target: null, requiredRate: null },
-  at: '2026-12-24T00:00:00.000Z', commentary: null,
+  winChance: 0.5, at: '2026-12-24T00:00:00.000Z', commentary: null,
 };
 
 describe('checks on AI text', () => {

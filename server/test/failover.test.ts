@@ -41,3 +41,19 @@ it('shares balls between two servers, and either can take over', async () => {
   expect(onTwo.seqs).toEqual(range(1, onTwo.lastSeq));
   onTwo.drop();
 });
+
+it('keeps balls coming to fans of the second server when Redis is down', async () => {
+  // Two servers that cannot hear each other: the same as Redis failing for both.
+  while (servers.length) await servers.pop()!.close();
+  const bowling = await startServer();
+  await until(async () => (await everyBall(bowling)).length > 0);
+  const deaf = await startServer();
+  servers.push(bowling, deaf);
+  const fan = new Phone(deaf);
+  await fan.opened;
+  await until(() => fan.hello !== null);
+  await until(() => fan.balls.length > 0, 9_000);
+  expect(fan.seqs).toEqual(range(fan.hello!.lastSeq + 1, fan.lastSeq));
+  expect(fan.hello!.server).not.toBe('');
+  fan.drop();
+}, 15_000);

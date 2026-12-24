@@ -17,9 +17,12 @@ import { Ai, type Provider } from './ai/client.js';
 import { Commentator } from './ai/commentary.js';
 import { summariseInnings } from './ai/summary.js';
 import { chatRoutes } from './chat/chat.js';
+import { leagueRoutes } from './leagues/leagues.js';
+import { catchUpRoutes } from './match/catchup.js';
 import { matchRoutes } from './match/routes.js';
 import { MatchRunner } from './match/runner.js';
 import { predictionRoutes } from './predictions/predictions.js';
+import { type Sender, pushRoutes, WicketAlerts } from './push/push.js';
 import { type Bus, LocalBus, RedisBus } from './realtime/bus.js';
 import { Hub } from './realtime/hub.js';
 
@@ -64,8 +67,10 @@ function aiProviders(config: Config): Provider[] {
   ].filter((p) => typeof p === 'object');
 }
 
+export interface AppOptions { runDemo?: boolean; providers?: Provider[]; sendAlert?: Sender }
+
 /** Builds and wires every part, in the order they depend on each other. */
-export async function createApp(config: Config, options: { runDemo?: boolean; providers?: Provider[] } = {}): Promise<RunningApp> {
+export async function createApp(config: Config, options: AppOptions = {}): Promise<RunningApp> {
   const app = Fastify({
     logger: { level: config.LOG_LEVEL, redact: ['req.headers.authorization'] },
     bodyLimit: 10_240,
@@ -137,6 +142,10 @@ export async function createApp(config: Config, options: { runDemo?: boolean; pr
   predictionRoutes(app, { db, auth });
   chatRoutes(app, { db, auth, bus, ai });
   askRoutes(app, { db, ai });
+  const alerts = new WicketAlerts(db, app.log, options.sendAlert);
+  pushRoutes(app, { db, alerts });
+  leagueRoutes(app, { db, auth });
+  catchUpRoutes(app, { db });
 
   // The built web app, served from the same address as the API.
   const webRoot = path.resolve('web/dist');
@@ -155,7 +164,10 @@ export async function createApp(config: Config, options: { runDemo?: boolean; pr
   await hub.start(app.server);
   const runner = new MatchRunner(db, bus, app.log, 'demo', config.BALL_INTERVAL_MS, {
     overPlanned: (balls) => commentator.overPlanned(balls),
-    ballBowled: (ball) => commentator.ballBowled(ball),
+    ballBowled: (ball) => {
+      commentator.ballBowled(ball);
+      alerts.ballBowled(ball).catch((err: unknown) => app.log.warn({ err }, 'could not send wicket alerts'));
+    },
     inningsEnded: (game, innings, first) => {
       summariseInnings({ db, bus, ai, log: app.log, useAi: useAi() }, 'demo', game.id, game.number, innings, first)
         .catch((err: unknown) => app.log.warn({ err }, 'could not summarise the innings'));

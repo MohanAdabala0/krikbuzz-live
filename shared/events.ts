@@ -34,6 +34,8 @@ export interface BallEvent {
   wicket: { kind: string; player: string; fielder: string | null } | null;
   /** The score after this ball. */
   score: Score;
+  /** The batting team's chance of winning after this ball, from 0 to 1. Worked out from the score alone. */
+  winChance: number;
   at: string;
   /** null on a live ball. The line follows in its own message moments later. */
   commentary: { text: string; source: 'ai' | 'auto' } | null;
@@ -63,6 +65,8 @@ export type MatchEvent =
 export interface HelloEvent {
   type: 'hello';
   matchId: string;
+  /** A short random name for the server that answered. Shows that several share the work. */
+  server: string;
   lastSeq: number;
   /** The oldest ball that can still be replayed. */
   oldestSeq: number;
@@ -136,4 +140,18 @@ export interface SummaryEvent {
   summary: string;
   highlights: string[];
   source: 'ai' | 'auto';
+}
+
+/** What a returning fan missed. Fetched, not sent. */
+export interface CatchUp {
+  since: number;
+  upTo: number;
+  balls: number;
+  /** Games that finished in between, newest first. Only the latest few are named. */
+  results: { latest: string[]; total: number };
+  /** What was added in the game being played now. */
+  innings: {
+    team: string; runs: number; wickets: number; fours: number; sixes: number; out: string[];
+    score: string; overs: string;
+  }[];
 }

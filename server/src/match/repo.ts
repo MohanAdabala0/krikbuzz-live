@@ -3,6 +3,7 @@ import {
   formatOvers, isLegal, MAX_LEGAL_BALLS, runRate, totalRuns,
 } from '../../../shared/cricket/engine.js';
 import { type GameState, newGame, playBall } from '../../../shared/cricket/game.js';
+import { winChance } from '../../../shared/cricket/winChance.js';
 import { TEAMS } from '../../../shared/cricket/teams.js';
 import type { Delivery, Team, WicketKind } from '../../../shared/cricket/types.js';
 import type { Db, Tx } from '../db/pool.js';
@@ -87,6 +88,9 @@ export function rowToEvent(r: BallRow & Partial<StoredBall>, game: GameRow): Bal
       target: r.target,
       requiredRate: chasing ? runRate(r.target! - r.runs_after, ballsLeft) : null,
     },
+    winChance: Math.round(winChance({
+      legalBalls: r.legal_after, wickets: r.wickets_after, runs: r.runs_after, target: r.target,
+    }) * 1_000) / 1_000,
     at: r.bowled_at.toISOString(),
     commentary: r.commentary_text && r.commentary_source
       ? { text: r.commentary_text, source: r.commentary_source } : null,
