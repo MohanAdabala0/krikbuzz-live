@@ -35,6 +35,8 @@ export interface BallEvent {
   /** The score after this ball. */
   score: Score;
   at: string;
+  /** null on a live ball. The line follows in its own message moments later. */
+  commentary: { text: string; source: 'ai' | 'auto' } | null;
 }
 
 export interface OverStartEvent {

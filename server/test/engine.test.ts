@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyDelivery, describeResult, formatOvers, requiredRate, runRate, startInnings, startOver,
-} from '../src/cricket/engine.js';
+} from '../../shared/cricket/engine.js';
 import { chooseBowler, planOver, seededRng } from '../src/cricket/simulate.js';
-import { TEAMS } from '../src/cricket/teams.js';
-import type { Delivery, InningsState } from '../src/cricket/types.js';
+import { TEAMS } from '../../shared/cricket/teams.js';
+import type { Delivery, InningsState } from '../../shared/cricket/types.js';
 
 const [A, B] = [TEAMS[0]!, TEAMS[1]!];
 const ball = (d: Partial<Delivery> = {}): Delivery =>

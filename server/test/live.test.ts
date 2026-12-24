@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { gameFromEvents } from '../../shared/cricket/game.js';
+import { inningsView } from '../../shared/cricket/scorecard.js';
 import type { BallEvent } from '../../shared/events.js';
 import { call, Phone, range, resetDatabase, startServer, type TestServer, until } from './helpers.js';
 
@@ -31,6 +33,16 @@ describe('contract', () => {
     expect((await call(server, 'GET', '/api/matches/demo/balls?since=-1')).status).toBe(400);
     expect((await call(server, 'GET', '/api/matches/nope/balls')).status).toBe(404);
     await expect(new Phone(server, 0, 'nope').opened).rejects.toThrow('404');
+  });
+});
+
+describe('the browser and the server', () => {
+  it('work out exactly the same scorecard', async () => {
+    const { match } = (await call(server, 'GET', '/api/matches/demo')).body;
+    const balls = (await storedAfter(match.firstSeq - 1)).filter((b) => b.seq <= match.lastSeq && b.game === match.game);
+    const game = gameFromEvents(balls)!;
+    const mine = [game.first, game.second].filter((s) => s !== null).map(inningsView);
+    expect(mine).toEqual(match.innings);
   });
 });
 
@@ -72,8 +84,10 @@ describe('live updates', () => {
     const first = live.balls[0]!.seq;
     const replay = new Phone(server, first - 1);
     await until(() => replay.balls.length >= 10);
-    expect(replay.balls.slice(0, 10)).toEqual(live.balls.slice(0, 10));
-    expect((await storedAfter(first - 1)).slice(0, 10)).toEqual(live.balls.slice(0, 10));
+    // Commentary is the one part that is added later.
+    const facts = (balls: BallEvent[]) => balls.slice(0, 10).map((b) => ({ ...b, commentary: null }));
+    expect(facts(replay.balls)).toEqual(facts(live.balls));
+    expect(facts(await storedAfter(first - 1))).toEqual(facts(live.balls));
     live.drop();
     replay.drop();
   });

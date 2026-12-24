@@ -1,20 +1,48 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type pg from 'pg';
-import { applyDelivery, BALLS_PER_OVER, describeResult, startOver } from '../cricket/engine.js';
+import { applyDelivery, BALLS_PER_OVER, describeResult, startOver } from '../../../shared/cricket/engine.js';
 import { planOver, type Rng, secureRng } from '../cricket/simulate.js';
-import type { Delivery } from '../cricket/types.js';
+import type { Delivery, InningsState } from '../../../shared/cricket/types.js';
 import { type Db, inTransaction } from '../db/pool.js';
 import { bucketFor, leaderboard, scoreOver, voidUnplayed } from '../predictions/predictions.js';
+import type { BallEvent } from '../../../shared/events.js';
 import type { Bus } from '../realtime/bus.js';
+import { currentInnings, type GameState, startSecondInnings, withInnings } from '../../../shared/cricket/game.js';
 import {
-  ballsOfGame, type BallRow, claimSeq, createGame, currentInnings, type GameRow, type GameState,
-  getMatch, insertBall, LostLeadership, rebuildGame, recentGames, rowToEvent, startGame,
-  startSecondInnings, withInnings,
+  ballsOfGame, type BallRow, claimSeq, createGame, type GameRow, getMatch, insertBall, LostLeadership,
+  rebuildGame, recentGames, rowToEvent, startGame,
 } from './repo.js';
 
 const RETRY_MS = 1_000;
 /** Pause between balls when an admin asks for some early. */
 const HURRY_MS = 300;
+
+/** Told about the match as it happens. Used for commentary, which must never slow a ball down. */
+export interface MatchObserver {
+  /** The balls of an over, before they are bowled. They must stay secret until then. */
+  overPlanned(balls: readonly BallEvent[]): void;
+  ballBowled(ball: BallEvent): void;
+  inningsEnded(game: GameRow, innings: InningsState, first: InningsState): void;
+}
+
+const SILENT: MatchObserver = { overPlanned() {}, ballBowled() {}, inningsEnded() {} };
+
+/** Describes one ball as a database row, given the innings just before and just after it. */
+function toRow(game: GameRow, seq: number, before: InningsState, after: InningsState, d: Delivery): BallRow {
+  return {
+    match_id: game.match_id, seq, game_id: game.id, innings: after.number,
+    over_no: Math.floor(before.legalBalls / BALLS_PER_OVER) + 1,
+    ball_no: (before.legalBalls % BALLS_PER_OVER) + 1,
+    bowler: before.bowler!,
+    striker: before.batters[before.striker]!.name,
+    non_striker: before.batters[before.nonStriker]!.name,
+    bat: d.bat, wides: d.wides, no_balls: d.noBalls, byes: d.byes, leg_byes: d.legByes,
+    wicket_kind: d.wicket?.kind ?? null, wicket_out: d.wicket?.out ?? null,
+    fielder: d.wicket?.fielder ?? null,
+    runs_after: after.runs, wickets_after: after.wickets, legal_after: after.legalBalls,
+    target: after.target, bowled_at: new Date(),
+  };
+}
 
 interface Position {
   game: GameRow;
@@ -44,6 +72,7 @@ export class MatchRunner {
     private readonly log: FastifyBaseLogger,
     private readonly matchId: string,
     private readonly intervalMs: number,
+    private readonly observer: MatchObserver = SILENT,
     private readonly rng: Rng = secureRng,
   ) {}
 
@@ -146,20 +175,7 @@ export class MatchRunner {
     const state = withInnings(p.state, after);
     const result = after.complete && after.number === 2 ? describeResult(state.first, after) : null;
 
-    const row: BallRow = {
-      match_id: this.matchId, seq: p.lastSeq + 1, game_id: p.game.id, innings: after.number,
-      over_no: Math.floor(before.legalBalls / BALLS_PER_OVER) + 1,
-      ball_no: (before.legalBalls % BALLS_PER_OVER) + 1,
-      bowler: before.bowler!,
-      striker: before.batters[before.striker]!.name,
-      non_striker: before.batters[before.nonStriker]!.name,
-      bat: delivery.bat, wides: delivery.wides, no_balls: delivery.noBalls,
-      byes: delivery.byes, leg_byes: delivery.legByes,
-      wicket_kind: delivery.wicket?.kind ?? null, wicket_out: delivery.wicket?.out ?? null,
-      fielder: delivery.wicket?.fielder ?? null,
-      runs_after: after.runs, wickets_after: after.wickets, legal_after: after.legalBalls,
-      target: after.target, bowled_at: new Date(),
-    };
+    const row = toRow(p.game, p.lastSeq + 1, before, after, delivery);
 
     // An innings can also end mid-over. That over still counts, with the runs it had.
     const overEnded = after.bowler === null || after.complete;
@@ -177,7 +193,10 @@ export class MatchRunner {
     });
 
     // Only now, with the ball safely stored, does anyone get to see it.
-    this.bus.publish({ kind: 'event', event: rowToEvent(row, p.game) });
+    const event = rowToEvent(row, p.game);
+    this.bus.publish({ kind: 'event', event });
+    this.observer.ballBowled(event);
+    if (after.complete) this.observer.inningsEnded(p.game, after, state.first);
     p.lastSeq = row.seq;
     p.plan.shift();
     p.state = state;
@@ -224,8 +243,15 @@ export class MatchRunner {
     const planned = planOver(innings, this.rng);
     p.plan = planned.deliveries;
     // After a restart mid-over the bowler is already on, and fans know about the over.
-    if (innings.bowler !== null) return;
-    p.state = withInnings(p.state, startOver(innings, planned.bowler));
+    const resumed = innings.bowler !== null;
+    let s = resumed ? innings : startOver(innings, planned.bowler);
+    p.state = withInnings(p.state, s);
+    this.observer.overPlanned(planned.deliveries.map((d, i) => {
+      const before = s;
+      s = applyDelivery(before, d);
+      return rowToEvent(toRow(p.game, p.lastSeq + 1 + i, before, s, d), p.game);
+    }));
+    if (resumed) return;
     this.bus.publish({
       kind: 'event',
       event: {

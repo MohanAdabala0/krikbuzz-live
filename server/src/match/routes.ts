@@ -1,14 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Auth } from '../auth/auth.js';
-import { BALLS_PER_OVER, formatOvers, OVERS_PER_INNINGS, requiredRate, runRate } from '../cricket/engine.js';
-import type { InningsState } from '../cricket/types.js';
+import { BALLS_PER_OVER, formatOvers, OVERS_PER_INNINGS, requiredRate, runRate } from '../../../shared/cricket/engine.js';
+import { currentInnings } from '../../../shared/cricket/game.js';
+import { inningsView } from '../../../shared/cricket/scorecard.js';
 import type { Db } from '../db/pool.js';
 import { ApiError, parse } from '../errors.js';
 import type { Bus } from '../realtime/bus.js';
 import type { Hub } from '../realtime/hub.js';
 import {
-  ballsOfGame, ballsSince, currentInnings, getMatch, listMatches, rebuildGame, recentGames, teamByShort,
+  ballsOfGame, ballsSince, getMatch, listMatches, rebuildGame, recentGames, teamByShort,
 } from './repo.js';
 
 const matchParams = z.object({ id: z.string().min(1).max(64) });
@@ -16,32 +17,6 @@ const sinceQuery = z.object({
   since: z.string().regex(/^\d{1,15}$/, 'must be a whole number, 0 or more').default('0').transform(Number),
 });
 const simulateBody = z.object({ balls: z.number().int().min(1).max(BALLS_PER_OVER).default(1) });
-
-/** The full scorecard of one innings, ready to show. */
-function inningsView(s: InningsState) {
-  return {
-    innings: s.number,
-    battingTeam: s.batting.name,
-    bowlingTeam: s.bowling.name,
-    runs: s.runs, wickets: s.wickets,
-    overs: formatOvers(s.legalBalls), legalBalls: s.legalBalls,
-    runRate: runRate(s.runs, s.legalBalls),
-    target: s.target, requiredRate: requiredRate(s),
-    extras: { ...s.extras, total: Object.values(s.extras).reduce((a, b) => a + b, 0) },
-    batters: s.batters.map((b, i) => ({
-      ...b,
-      strikeRate: b.balls === 0 ? 0 : Math.round((b.runs * 1000) / b.balls) / 10,
-      onStrike: !s.complete && i === s.striker,
-      atCrease: b.dismissal === null,
-    })),
-    bowlers: s.bowlers.map(({ legalBalls, ...b }) => ({
-      ...b, overs: formatOvers(legalBalls), economy: runRate(b.runs, legalBalls),
-      bowling: b.name === s.bowler,
-    })),
-    fallOfWickets: s.fallOfWickets.map(({ legalBalls, ...f }) => ({ ...f, overs: formatOvers(legalBalls) })),
-    complete: s.complete,
-  };
-}
 
 async function snapshot(db: Db, id: string) {
   const match = await getMatch(db, id);
@@ -56,6 +31,7 @@ async function snapshot(db: Db, id: string) {
   return {
     ...base,
     lastSeq: balls.at(-1)?.seq ?? game.first_seq - 1,
+    firstSeq: game.first_seq,
     game: game.number,
     teams: [teamByShort(game.first_batting), teamByShort(game.second_batting)]
       .map(({ name, short }) => ({ name, short })),
@@ -94,6 +70,15 @@ export function matchRoutes(app: FastifyInstance, deps: { db: Db; auth: Auth; bu
     const { since } = parse(sinceQuery, request.query);
     if (!(await getMatch(db, id))) throw new ApiError(404, 'MATCH_NOT_FOUND', 'There is no such match.');
     return ballsSince(db, id, since);
+  });
+
+  app.get('/api/matches/:id/summaries', async (request) => {
+    const { id } = parse(matchParams, request.params);
+    const { rows } = await db.query(
+      `SELECT g.number AS game, s.innings, s.summary, s.highlights, s.source
+       FROM innings_summaries s JOIN games g ON g.id = s.game_id
+       WHERE g.match_id = $1 ORDER BY g.number DESC, s.innings DESC LIMIT 3`, [id]);
+    return { summaries: rows };
   });
 
   app.post('/api/matches/:id/simulate',

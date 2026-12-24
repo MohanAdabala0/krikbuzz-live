@@ -7,7 +7,9 @@ import type { MatchEvent } from '../../../shared/events.js';
 export type BusMessage =
   | { kind: 'event'; event: MatchEvent }
   /** Asks whichever server runs the match to bowl the next few balls early. */
-  | { kind: 'bowl-now'; matchId: string; balls: number };
+  | { kind: 'bowl-now'; matchId: string; balls: number }
+  /** How many fans one server has connected, so all servers know the total. */
+  | { kind: 'presence'; serverId: string; matchId: string; online: number };
 
 export interface Bus {
   publish(message: BusMessage): void;

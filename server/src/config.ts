@@ -13,6 +13,16 @@ const schema = z.object({
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   ADMIN_EMAIL: optional(z.email()),
   ADMIN_PASSWORD: optional(z.string().min(12)),
+  // AI is optional. Without a key the app still works, using templates and word rules.
+  GEMINI_API_KEY: optional(z.string()),
+  GEMINI_MODEL: z.string().default('gemini-3.1-flash-lite'),
+  GROQ_API_KEY: optional(z.string()),
+  GROQ_MODEL: z.string().default('openai/gpt-oss-20b'),
+  /** "watched" writes AI commentary only while a fan is connected. "always" never pauses. */
+  AI_COMMENTARY: z.enum(['watched', 'always']).default('watched'),
+  AI_DAILY_COMMENTARY: z.coerce.number().int().min(0).default(2000),
+  AI_DAILY_ASK: z.coerce.number().int().min(0).default(2000),
+  AI_DAILY_MODERATION: z.coerce.number().int().min(0).default(5000),
   LOG_LEVEL: z.string().default('info'),
 });
 

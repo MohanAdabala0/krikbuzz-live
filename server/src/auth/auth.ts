@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { jwtVerify, SignJWT } from 'jose';
 import { z } from 'zod';
+import { brokenRule } from '../chat/moderation.js';
 import type { Db } from '../db/pool.js';
 import { ApiError, parse } from '../errors.js';
 import { checkPassword, hashPassword } from './passwords.js';
@@ -67,6 +68,8 @@ export class Auth {
 
   async signup(body: unknown) {
     const input = parse(signupBody, body);
+    // Names appear in chat and on the leaderboard, so they follow the chat rules.
+    if (brokenRule(input.name)) throw new ApiError(422, 'NAME_BLOCKED', 'Please choose a different name.');
     const { rows } = await this.db.query<User>(
       `INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3)
        ON CONFLICT (email) DO NOTHING RETURNING id, email, name, role`,

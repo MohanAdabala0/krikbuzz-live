@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { BUCKETS, type Bucket, type LeaderboardRow } from '../../../shared/events.js';
 import type { Auth, User } from '../auth/auth.js';
-import { OVERS_PER_INNINGS } from '../cricket/engine.js';
+import { OVERS_PER_INNINGS } from '../../../shared/cricket/engine.js';
 import { type Db, inTransaction, type Tx } from '../db/pool.js';
 import { ApiError, parse } from '../errors.js';
 import type { GameRow } from '../match/repo.js';

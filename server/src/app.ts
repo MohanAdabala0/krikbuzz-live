@@ -7,6 +7,11 @@ import type { Config } from './config.js';
 import { createPool, type Db } from './db/pool.js';
 import { migrate } from './db/migrate.js';
 import { ApiError } from './errors.js';
+import { askRoutes } from './ai/ask.js';
+import { Ai, type Provider } from './ai/client.js';
+import { Commentator } from './ai/commentary.js';
+import { summariseInnings } from './ai/summary.js';
+import { chatRoutes } from './chat/chat.js';
 import { matchRoutes } from './match/routes.js';
 import { MatchRunner } from './match/runner.js';
 import { predictionRoutes } from './predictions/predictions.js';
@@ -33,8 +38,22 @@ export function clientIp(request: IncomingMessage, trustedHops: number): string 
   return chain.at(-trustedHops) ?? direct;
 }
 
+/** Which AI services we have keys for, in the order we try them. */
+function aiProviders(config: Config): Provider[] {
+  return [
+    config.GEMINI_API_KEY && {
+      name: 'gemini', key: config.GEMINI_API_KEY, model: config.GEMINI_MODEL,
+      url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    },
+    config.GROQ_API_KEY && {
+      name: 'groq', key: config.GROQ_API_KEY, model: config.GROQ_MODEL,
+      url: 'https://api.groq.com/openai/v1/chat/completions',
+    },
+  ].filter((p) => typeof p === 'object');
+}
+
 /** Builds and wires every part, in the order they depend on each other. */
-export async function createApp(config: Config, options: { runDemo?: boolean } = {}): Promise<RunningApp> {
+export async function createApp(config: Config, options: { runDemo?: boolean; providers?: Provider[] } = {}): Promise<RunningApp> {
   const app = Fastify({
     logger: { level: config.LOG_LEVEL, redact: ['req.headers.authorization'] },
     bodyLimit: 10_240,
@@ -54,6 +73,16 @@ export async function createApp(config: Config, options: { runDemo?: boolean } =
     await auth.ensureAdmin(config.ADMIN_EMAIL, config.ADMIN_PASSWORD);
   }
   const hub = new Hub(db, bus, app.log, (request) => clientIp(request, config.TRUST_PROXY_HOPS));
+
+  const ai = new Ai(db, app.log, options.providers ?? aiProviders(config), {
+    commentary: config.AI_DAILY_COMMENTARY, summary: 500,
+    ask: config.AI_DAILY_ASK, moderation: config.AI_DAILY_MODERATION,
+  });
+  const useAi = () => config.AI_COMMENTARY === 'always' || hub.online('demo') > 0;
+  const commentator = new Commentator(db, bus, ai, app.log, useAi);
+  hub.onFirstFan = (_matchId, recent) => {
+    commentator.rewrite(recent).catch((err: unknown) => app.log.warn({ err }, 'could not rewrite commentary'));
+  };
 
   await app.register(helmet, {
     contentSecurityPolicy: {
@@ -90,10 +119,19 @@ export async function createApp(config: Config, options: { runDemo?: boolean } =
   authRoutes(app, auth);
   matchRoutes(app, { db, auth, bus, hub });
   predictionRoutes(app, { db, auth });
+  chatRoutes(app, { db, auth, bus, ai });
+  askRoutes(app, { db, ai });
 
   await app.ready();
   await hub.start(app.server);
-  const runner = new MatchRunner(db, bus, app.log, 'demo', config.BALL_INTERVAL_MS);
+  const runner = new MatchRunner(db, bus, app.log, 'demo', config.BALL_INTERVAL_MS, {
+    overPlanned: (balls) => commentator.overPlanned(balls),
+    ballBowled: (ball) => commentator.ballBowled(ball),
+    inningsEnded: (game, innings, first) => {
+      summariseInnings({ db, bus, ai, log: app.log, useAi: useAi() }, 'demo', game.id, game.number, innings, first)
+        .catch((err: unknown) => app.log.warn({ err }, 'could not summarise the innings'));
+    },
+  });
   if (options.runDemo ?? true) runner.start();
 
   return {

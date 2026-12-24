@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
-import { applyDelivery, MAX_OVERS_PER_BOWLER, BALLS_PER_OVER, startOver } from './engine.js';
-import type { Delivery, InningsState, Wicket } from './types.js';
+import { applyDelivery, MAX_OVERS_PER_BOWLER, BALLS_PER_OVER, startOver } from '../../../shared/cricket/engine.js';
+import type { Delivery, InningsState, Wicket } from '../../../shared/cricket/types.js';
 
 /** Returns a number from 0 up to, but not including, 1. */
 export type Rng = () => number;

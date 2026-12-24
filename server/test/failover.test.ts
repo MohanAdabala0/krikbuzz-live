@@ -31,7 +31,8 @@ it('shares balls between two servers, and either can take over', async () => {
   const onOne = new Phone(one, 0);
   const onTwo = new Phone(two, 0);
   await until(() => onOne.balls.length > 60 && onTwo.balls.length > 60);
-  expect(onTwo.balls.slice(0, 60)).toEqual(onOne.balls.slice(0, 60));
+  const facts = (p: Phone) => p.balls.slice(0, 60).map((b) => ({ ...b, commentary: null }));
+  expect(facts(onTwo)).toEqual(facts(onOne));
 
   const lastBeforeStop = onTwo.lastSeq;
   servers.shift();

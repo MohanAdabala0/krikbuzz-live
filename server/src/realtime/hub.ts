@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { FastifyBaseLogger } from 'fastify';
 import { type WebSocket, WebSocketServer } from 'ws';
-import type { BallEvent, HelloEvent, MatchEvent, PresenceEvent } from '../../../shared/events.js';
+import type { BallEvent, CommentaryEvent, HelloEvent, MatchEvent, PresenceEvent } from '../../../shared/events.js';
 import type { Db } from '../db/pool.js';
 import { ballsSince, listMatches, REPLAY_GAMES } from '../match/repo.js';
 import type { Bus } from './bus.js';
@@ -25,12 +26,14 @@ interface Client {
 interface Room {
   matchId: string;
   clients: Set<Client>;
-  /** Every ball that can be replayed, already turned into text. Always in order, with no gaps. */
-  recent: { seq: number; game: number; json: string }[];
+  /** Every ball that can be replayed, with its ready-to-send text. Always in order, with no gaps. */
+  recent: { ball: BallEvent; json: string }[];
   lastSeq: number;
   /** Makes incoming balls wait their turn while a gap is being repaired. */
   queue: Promise<void>;
   announcedOnline: number;
+  /** Fans connected to each server, including this one. Old reports are ignored. */
+  onlineByServer: Map<string, { online: number; at: number }>;
 }
 
 /**
@@ -46,7 +49,10 @@ export class Hub {
   private readonly perIp = new Map<string, number>();
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 1_024, perMessageDeflate: false });
   private readonly timers: NodeJS.Timeout[] = [];
+  private readonly serverId = randomUUID();
   private total = 0;
+  /** Called when a match that nobody was watching gets a fan. */
+  onFirstFan: (matchId: string, recent: readonly BallEvent[]) => void = () => {};
 
   constructor(
     private readonly db: Db,
@@ -61,12 +67,18 @@ export class Hub {
     for (const { id } of await listMatches(this.db)) {
       const room: Room = {
         matchId: id, clients: new Set(), recent: [], lastSeq: 0, queue: Promise.resolve(), announcedOnline: -1,
+        onlineByServer: new Map(),
       };
       this.rooms.set(id, room);
       room.queue = this.fill(room);
       loading.push(room.queue);
     }
-    this.bus.subscribe((m) => { if (m.kind === 'event') this.receive(m.event); });
+    this.bus.subscribe((m) => {
+      if (m.kind === 'event') this.receive(m.event);
+      if (m.kind === 'presence') {
+        this.rooms.get(m.matchId)?.onlineByServer.set(m.serverId, { online: m.online, at: Date.now() });
+      }
+    });
     await Promise.all(loading);
     server.on('upgrade', (request, socket, head) => this.upgrade(request, socket, head));
     this.timers.push(
@@ -82,8 +94,15 @@ export class Hub {
     this.wss.close();
   }
 
+  /** Fans watching a match, across every server. */
   online(matchId: string): number {
-    return this.rooms.get(matchId)?.clients.size ?? 0;
+    const room = this.rooms.get(matchId);
+    if (!room) return 0;
+    let total = room.clients.size;
+    for (const [id, report] of room.onlineByServer) {
+      if (id !== this.serverId && Date.now() - report.at < 3 * PRESENCE_MS) total += report.online;
+    }
+    return total;
   }
 
   private receive(event: MatchEvent): void {
@@ -91,7 +110,10 @@ export class Hub {
     if (!room) return;
     room.queue = room.queue
       .then(async () => {
-        if (event.type !== 'ball') return this.sendAll(room, JSON.stringify(event));
+        if (event.type !== 'ball') {
+          if (event.type === 'commentary') this.attachCommentary(room, event);
+          return this.sendAll(room, JSON.stringify(event));
+        }
         if (event.seq <= room.lastSeq) return;
         // Redis does not promise delivery. A jump in seq means a ball was lost: fetch it.
         if (event.seq > room.lastSeq + 1 && room.lastSeq > 0) await this.fill(room);
@@ -109,15 +131,23 @@ export class Hub {
   private addBall(room: Room, ball: BallEvent): void {
     if (ball.seq <= room.lastSeq) return;
     const json = JSON.stringify(ball);
-    const newGame = room.recent.at(-1)?.game !== ball.game;
-    room.recent.push({ seq: ball.seq, game: ball.game, json });
-    if (newGame) room.recent = room.recent.filter((b) => b.game > ball.game - REPLAY_GAMES);
+    const newGame = room.recent.at(-1)?.ball.game !== ball.game;
+    room.recent.push({ ball, json });
+    if (newGame) room.recent = room.recent.filter((r) => r.ball.game > ball.game - REPLAY_GAMES);
     room.lastSeq = ball.seq;
     for (const client of room.clients) {
       if (client.lastSent >= ball.seq) continue;
       client.lastSent = ball.seq;
       this.send(client, json);
     }
+  }
+
+  /** Replayed balls then arrive with their commentary already on them. */
+  private attachCommentary(room: Room, { seq, text, source }: CommentaryEvent): void {
+    const entry = room.recent[seq - (room.recent[0]?.ball.seq ?? 0)];
+    if (entry?.ball.seq !== seq) return;
+    entry.ball = { ...entry.ball, commentary: { text, source } };
+    entry.json = JSON.stringify(entry.ball);
   }
 
   private sendAll(room: Room, json: string): void {
@@ -162,7 +192,7 @@ export class Hub {
     this.total += 1;
     this.perIp.set(ip, (this.perIp.get(ip) ?? 0) + 1);
 
-    const oldestSeq = room.recent[0]?.seq ?? room.lastSeq + 1;
+    const oldestSeq = room.recent[0]?.ball.seq ?? room.lastSeq + 1;
     // Without `since`, or with one from the future, the fan starts from now.
     const from = since === null || since > room.lastSeq ? room.lastSeq : since;
     const client: Client = { socket, ip, lastSent: room.lastSeq, alive: true };
@@ -175,7 +205,9 @@ export class Hub {
     for (let i = Math.max(0, from + 1 - oldestSeq); i < room.recent.length; i++) {
       socket.send(room.recent[i]!.json);
     }
+    const firstFan = this.online(room.matchId) === 0;
     room.clients.add(client);
+    if (firstFan) this.onFirstFan(room.matchId, room.recent.map((r) => r.ball));
 
     socket.on('pong', () => { client.alive = true; });
     // Fans only listen here. Chat and predictions go through the API, where they are checked.
@@ -203,7 +235,10 @@ export class Hub {
 
   private announcePresence(): void {
     for (const room of this.rooms.values()) {
-      const online = room.clients.size;
+      this.bus.publish({
+        kind: 'presence', serverId: this.serverId, matchId: room.matchId, online: room.clients.size,
+      });
+      const online = this.online(room.matchId);
       if (online === room.announcedOnline) continue;
       room.announcedOnline = online;
       const event: PresenceEvent = { type: 'presence', matchId: room.matchId, online };

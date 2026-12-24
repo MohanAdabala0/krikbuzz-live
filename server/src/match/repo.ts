@@ -1,9 +1,10 @@
 import type { BallEvent } from '../../../shared/events.js';
 import {
-  applyDelivery, formatOvers, isLegal, MAX_LEGAL_BALLS, runRate, startInnings, startOver, totalRuns,
-} from '../cricket/engine.js';
-import { TEAMS } from '../cricket/teams.js';
-import type { Delivery, InningsState, Team, WicketKind } from '../cricket/types.js';
+  formatOvers, isLegal, MAX_LEGAL_BALLS, runRate, totalRuns,
+} from '../../../shared/cricket/engine.js';
+import { type GameState, newGame, playBall } from '../../../shared/cricket/game.js';
+import { TEAMS } from '../../../shared/cricket/teams.js';
+import type { Delivery, Team, WicketKind } from '../../../shared/cricket/types.js';
 import type { Db, Tx } from '../db/pool.js';
 
 export interface GameRow {
@@ -26,6 +27,12 @@ export interface BallRow {
   wicket_kind: WicketKind | null; wicket_out: 'striker' | 'nonStriker' | null; fielder: string | null;
   runs_after: number; wickets_after: number; legal_after: number; target: number | null;
   bowled_at: Date;
+}
+
+/** A ball read back together with its commentary, if it has any yet. */
+export interface StoredBall extends BallRow {
+  commentary_text: string | null;
+  commentary_source: 'ai' | 'auto' | null;
 }
 
 const BALL_COLUMNS = [
@@ -54,7 +61,7 @@ export const rowToDelivery = (r: BallRow): Delivery => ({
  * The one place a stored ball becomes a message. Live balls and replayed
  * balls both pass through here, so a fan who reconnects sees identical data.
  */
-export function rowToEvent(r: BallRow, game: GameRow): BallEvent {
+export function rowToEvent(r: BallRow & Partial<StoredBall>, game: GameRow): BallEvent {
   const d = rowToDelivery(r);
   const [batting, bowling] = r.innings === 1
     ? [game.first_batting, game.second_batting]
@@ -81,41 +88,17 @@ export function rowToEvent(r: BallRow, game: GameRow): BallEvent {
       requiredRate: chasing ? runRate(r.target! - r.runs_after, ballsLeft) : null,
     },
     at: r.bowled_at.toISOString(),
+    commentary: r.commentary_text && r.commentary_source
+      ? { text: r.commentary_text, source: r.commentary_source } : null,
   };
 }
 
-/** Both innings of one game, rebuilt from nothing but its saved balls. */
-export interface GameState {
-  first: InningsState;
-  second: InningsState | null;
-}
+export const startGame = (game: GameRow): GameState =>
+  newGame(teamByShort(game.first_batting), teamByShort(game.second_batting));
 
-export function startGame(game: GameRow): GameState {
-  return {
-    first: startInnings(1, teamByShort(game.first_batting), teamByShort(game.second_batting), null),
-    second: null,
-  };
-}
-
-export const currentInnings = (g: GameState): InningsState => g.second ?? g.first;
-
-export const startSecondInnings = (g: GameState): GameState => ({
-  ...g, second: startInnings(2, g.first.bowling, g.first.batting, g.first.runs + 1),
-});
-
-export const withInnings = (g: GameState, s: InningsState): GameState =>
-  s.number === 1 ? { ...g, first: s } : { ...g, second: s };
-
-export function rebuildGame(game: GameRow, balls: readonly BallRow[]): GameState {
-  let g = startGame(game);
-  for (const row of balls) {
-    if (row.innings === 2 && !g.second) g = startSecondInnings(g);
-    let s = currentInnings(g);
-    if (s.bowler === null) s = startOver(s, row.bowler);
-    g = withInnings(g, applyDelivery(s, rowToDelivery(row)));
-  }
-  return g;
-}
+/** Works out the state of a game from nothing but its saved balls. */
+export const rebuildGame = (game: GameRow, balls: readonly BallRow[]): GameState =>
+  balls.reduce((g, row) => playBall(g, row.innings, row.bowler, rowToDelivery(row)), startGame(game));
 
 export async function getMatch(db: Db | Tx, matchId: string) {
   const { rows } = await db.query<{ id: string; title: string; last_seq: number }>(
@@ -136,8 +119,11 @@ export async function recentGames(db: Db | Tx, matchId: string, limit: number): 
   return rows;
 }
 
-export async function ballsOfGame(db: Db | Tx, gameId: number): Promise<BallRow[]> {
-  const { rows } = await db.query<BallRow>('SELECT * FROM balls WHERE game_id = $1 ORDER BY seq', [gameId]);
+const SELECT_BALLS = `SELECT b.*, c.text AS commentary_text, c.source AS commentary_source
+  FROM balls b LEFT JOIN commentary c ON c.match_id = b.match_id AND c.seq = b.seq`;
+
+export async function ballsOfGame(db: Db | Tx, gameId: number): Promise<StoredBall[]> {
+  const { rows } = await db.query<StoredBall>(`${SELECT_BALLS} WHERE b.game_id = $1 ORDER BY b.seq`, [gameId]);
   return rows;
 }
 
@@ -149,8 +135,8 @@ export async function ballsSince(db: Db, matchId: string, since: number) {
   const games = await recentGames(db, matchId, REPLAY_GAMES);
   const oldestSeq = games.at(-1)?.first_seq ?? 1;
   const byId = new Map(games.map((g) => [g.id, g]));
-  const { rows } = await db.query<BallRow>(
-    `SELECT * FROM balls WHERE match_id = $1 AND seq > $2 AND game_id = ANY($3::bigint[]) ORDER BY seq`,
+  const { rows } = await db.query<StoredBall>(
+    `${SELECT_BALLS} WHERE b.match_id = $1 AND b.seq > $2 AND b.game_id = ANY($3::bigint[]) ORDER BY b.seq`,
     [matchId, since, [...byId.keys()]]);
   return {
     balls: rows.map((r) => rowToEvent(r, byId.get(r.game_id)!)),
