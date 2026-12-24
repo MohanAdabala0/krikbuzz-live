@@ -37,8 +37,9 @@ export class RedisBus extends LocalBus {
 
   constructor(url: string, private readonly onError: (error: Error) => void) {
     super();
-    this.pub = new Redis(url, { enableOfflineQueue: false, maxRetriesPerRequest: 1 });
-    this.sub = new Redis(url);
+    // Family 0 accepts IPv4 and IPv6. Railway's private network may use either.
+    this.pub = new Redis(url, { family: 0, enableOfflineQueue: false, maxRetriesPerRequest: 1 });
+    this.sub = new Redis(url, { family: 0 });
     this.pub.on('error', onError);
     this.sub.on('error', onError);
     this.sub.subscribe(CHANNEL).catch(onError);
