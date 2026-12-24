@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BallEvent } from '../../shared/events.js';
 import { REFUSAL } from '../src/ai/ask.js';
 import { autoLine } from '../src/ai/commentary.js';
-import { lineMatchesBall, numbersAreGrounded } from '../src/ai/grounding.js';
+import { numbersAreGrounded, problemWithLine } from '../src/ai/grounding.js';
 import { FakeAi } from './fake-ai.js';
 import { call, Phone, resetDatabase, startServer, type TestServer, until } from './helpers.js';
 
@@ -18,7 +18,7 @@ describe('checks on AI text', () => {
   it.each([
     'Velkar leans in and finds the boundary off Qadri!',
     'Four! The Comets race to 12.',
-  ])('accepts: %s', (line) => expect(lineMatchesBall(line, four)).toBe(true));
+  ])('accepts: %s', (line) => expect(problemWithLine(line, four)).toBeNull());
   it.each([
     ['an invented number', 'Four more, and that is his 50th run tonight!'],
     ['an invented number in words', 'Four, his seven thousandth of the season!'],
@@ -26,7 +26,7 @@ describe('checks on AI text', () => {
     ['a wicket that did not fall', 'Velkar is caught in the deep!'],
     ['a player who was not involved', 'Kolte finds the fence with ease!'],
     ['markup', 'Four <b>runs</b> to Velkar'],
-  ])('rejects %s', (_why, line) => expect(lineMatchesBall(line, four)).toBe(false));
+  ])('rejects %s', (_why, line) => expect(problemWithLine(line, four)).not.toBeNull());
   it('compares numbers whole, not digit by digit', () => {
     expect(numbersAreGrounded('He made 5', { runs: 45 })).toBe(false);
     expect(numbersAreGrounded('He made forty', { runs: 45 })).toBe(false);

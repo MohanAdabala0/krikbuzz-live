@@ -26,8 +26,8 @@ export function playersAreGrounded(text: string, allowed: readonly string[]): bo
   return (text.match(/\p{L}+/gu) ?? []).every((word) => !parts.has(word) || allowedParts.has(word));
 }
 
-/** Rejects a commentary line that says something the ball data does not. */
-export function lineMatchesBall(line: string, ball: BallEvent): boolean {
+/** Why a commentary line cannot be used, or null if everything it says is in the ball data. */
+export function problemWithLine(line: string, ball: BallEvent): 'form' | 'event' | 'number' | 'player' | null {
   const claims: [RegExp, boolean][] = [
     [/\b(wicket|dismissed|departs|bowled him|caught|stumped|lbw|run out|gone|walks back)\b/i, ball.wicket !== null],
     [/\b(six|sixer|maximum|over the ropes?)\b/i, ball.batRuns === 6],
@@ -40,8 +40,8 @@ export function lineMatchesBall(line: string, ball: BallEvent): boolean {
     needed: ball.score.target === null ? null : ball.score.target - ball.score.runs };
   const names = [ball.batter, ball.bowler, ball.nonStriker, ball.wicket?.player, ball.wicket?.fielder]
     .filter((n) => typeof n === 'string');
-  return line.length >= 8 && line.length <= 180 && !/[\n<>]/.test(line)
-    && claims.every(([words, isTrue]) => isTrue || !words.test(line))
-    && numbersAreGrounded(line, facts)
-    && playersAreGrounded(line, names);
+  if (line.length < 8 || line.length > 180 || /[\n<>]/.test(line)) return 'form';
+  if (claims.some(([words, isTrue]) => !isTrue && words.test(line))) return 'event';
+  if (!numbersAreGrounded(line, facts)) return 'number';
+  return playersAreGrounded(line, names) ? null : 'player';
 }

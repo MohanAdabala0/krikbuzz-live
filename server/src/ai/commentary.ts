@@ -4,7 +4,7 @@ import type { BallEvent, CommentaryEvent } from '../../../shared/events.js';
 import type { Db } from '../db/pool.js';
 import type { Bus } from '../realtime/bus.js';
 import type { Ai } from './client.js';
-import { lineMatchesBall } from './grounding.js';
+import { problemWithLine } from './grounding.js';
 
 /** How long a bowled ball waits for its AI line before the template line is used. */
 const LINE_WAIT_MS = 4_000;
@@ -78,8 +78,13 @@ export class Commentator {
     const lines = this.lines;
     void (async () => {
       const timeout = new Promise<null>((resolve) => { setTimeout(resolve, LINE_WAIT_MS, null).unref(); });
-      const line = lines && (await Promise.race([lines, timeout]))?.get(ball.seq);
+      const inTime = lines && await Promise.race([lines, timeout]);
+      const line = inTime?.get(ball.seq);
       await this.save(ball, line ?? autoLine(ball), line ? 'ai' : 'auto');
+      if (!lines || inTime) return;
+      // The AI line was slow. Better late than never: it replaces the template.
+      const late = (await lines).get(ball.seq);
+      if (late) await this.save(ball, late, 'ai');
     })().catch((err: unknown) => this.log.warn({ err }, 'commentary was not saved'));
   }
 
@@ -106,8 +111,12 @@ export class Commentator {
       const ball = bySeq.get(seq);
       const line = text.trim();
       // A line that claims something the data does not say is thrown away.
-      if (ball && lineMatchesBall(line, ball)) good.set(seq, line);
-      else this.ai.count('commentary', 'line thrown away');
+      const problem = ball ? problemWithLine(line, ball) : 'ball';
+      if (!problem) good.set(seq, line);
+      else {
+        this.ai.count('commentary', `line thrown away, wrong ${problem}`);
+        this.log.info({ problem, line, what: ball && describeBall(ball) }, 'AI line thrown away');
+      }
     }
     return good;
   }
