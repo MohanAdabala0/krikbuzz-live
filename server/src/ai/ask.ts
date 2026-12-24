@@ -79,6 +79,8 @@ export async function answerQuestion(ai: Ai, question: string, load: () => Promi
 }
 
 export function askRoutes(app: FastifyInstance, { db, ai }: { db: Db; ai: Ai }): void {
+  app.get('/api/ai', async () => ai.report());
+
   // Open to visitors without an account, so it has a tight limit per address.
   app.post('/api/matches/:id/ask', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (request) => {
     const { id } = parse(params, request.params);

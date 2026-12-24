@@ -98,7 +98,7 @@ export class Commentator {
   private async write(balls: readonly BallEvent[], timeoutMs: number): Promise<Map<number, string>> {
     const result = await this.ai.json({
       purpose: 'commentary', system: SYSTEM, data: balls.map(factsFor), schema: linesSchema,
-      timeoutMs, maxTokens: 2_000,
+      timeoutMs, maxTokens: 2_000, tries: 2,
     });
     const bySeq = new Map(balls.map((b) => [b.seq, b]));
     const good = new Map<number, string>();
@@ -107,6 +107,7 @@ export class Commentator {
       const line = text.trim();
       // A line that claims something the data does not say is thrown away.
       if (ball && lineMatchesBall(line, ball)) good.set(seq, line);
+      else this.ai.count('commentary', 'line thrown away');
     }
     return good;
   }

@@ -22,6 +22,8 @@ interface Request<T extends z.ZodType> {
   /** For all providers together. */
   timeoutMs: number;
   maxTokens: number;
+  /** How often to ask one provider when it is overloaded or slow. For work nobody is waiting on. */
+  tries?: number;
 }
 
 /** Just the part of a provider's reply that we use. */
@@ -38,6 +40,8 @@ const reply = z.object({
 export class Ai {
   /** Providers that failed recently are left alone until this time. */
   private readonly restingUntil = new Map<string, number>();
+  /** What came of each request since this server started. Counts only, so it is safe to show anyone. */
+  private readonly outcomes: Record<string, Record<string, number>> = {};
 
   constructor(
     private readonly db: Db,
@@ -48,11 +52,26 @@ export class Ai {
 
   get enabled(): boolean { return this.providers.length > 0; }
 
+  report() {
+    return { model: this.providers[0]?.model ?? null, sinceStart: this.outcomes };
+  }
+
+  count(purpose: Purpose, outcome: string): void {
+    const counts = (this.outcomes[purpose] ??= {});
+    counts[outcome] = (counts[outcome] ?? 0) + 1;
+  }
+
   async json<T extends z.ZodType>(request: Request<T>): Promise<z.infer<T> | null> {
     const ready = this.providers.filter((p) => (this.restingUntil.get(p.name) ?? 0) <= Date.now());
-    if (ready.length === 0) return null;
+    if (ready.length === 0) {
+      if (this.enabled) this.count(request.purpose, 'skipped, resting');
+      return null;
+    }
     try {
-      if (!(await this.withinBudget(request.purpose))) return null;
+      if (!(await this.withinBudget(request.purpose))) {
+        this.count(request.purpose, 'skipped, daily limit');
+        return null;
+      }
     } catch (err) {
       this.log.warn({ err }, 'could not check the AI budget');
       return null;
@@ -61,13 +80,22 @@ export class Ai {
     for (const [i, provider] of ready.entries()) {
       // Share what is left of the time, so a slow first choice leaves room for the backup.
       const share = (deadline - Date.now()) / (ready.length - i);
-      const result = await this.ask(provider, request, share);
-      if (result !== null) return result;
+      const tries = request.tries ?? 1;
+      for (let attempt = 1; attempt <= tries; attempt += 1) {
+        const result = await this.ask(provider, request, share / tries);
+        if (result !== 'busy') {
+          if (result !== null) return result;
+          break;
+        }
+        // Give an overloaded service a moment, then either ask again or leave it alone for a while.
+        if (attempt < tries) await new Promise((r) => setTimeout(r, 500));
+        else this.rest(provider, 10);
+      }
     }
     return null;
   }
 
-  private async ask<T extends z.ZodType>(p: Provider, r: Request<T>, timeoutMs: number): Promise<z.infer<T> | null> {
+  private async ask<T extends z.ZodType>(p: Provider, r: Request<T>, timeoutMs: number): Promise<z.infer<T> | 'busy' | null> {
     try {
       const { $schema: _unused, ...schema } = z.toJSONSchema(r.schema);
       const response = await fetch(p.url, {
@@ -86,21 +114,26 @@ export class Ai {
         }),
       });
       if (!response.ok) {
-        const wait = Number(response.headers.get('retry-after'));
-        this.rest(p, response.status === 429 ? Math.min(3600, wait > 0 ? wait : 30) : 15);
+        this.count(r.purpose, `refused, ${response.status}`);
         this.log.warn({ provider: p.name, purpose: r.purpose, status: response.status }, 'AI request refused');
         await response.body?.cancel();
+        if (response.status >= 500) return 'busy';
+        const wait = Number(response.headers.get('retry-after'));
+        this.rest(p, response.status === 429 ? Math.min(3600, wait > 0 ? wait : 30) : 15);
         return null;
       }
       const { choices, usage } = reply.parse(await response.json());
       this.recordTokens(r.purpose, usage?.prompt_tokens ?? 0, usage?.completion_tokens ?? 0);
-      return r.schema.parse(JSON.parse(choices[0]!.message.content));
+      const answer = r.schema.parse(JSON.parse(choices[0]!.message.content));
+      this.count(r.purpose, 'answered');
+      return answer;
     } catch (error) {
       const name = (error as Error).name;
-      if (name !== 'ZodError' && name !== 'SyntaxError') this.rest(p, 5);
       // The name only. The full error could repeat a fan's message into the logs.
       this.log.warn({ provider: p.name, purpose: r.purpose, reason: name }, 'AI request failed');
-      return null;
+      const unusable = name === 'ZodError' || name === 'SyntaxError';
+      this.count(r.purpose, unusable ? 'unusable answer' : name === 'TimeoutError' ? 'too slow' : 'no connection');
+      return unusable ? null : 'busy';
     }
   }
 

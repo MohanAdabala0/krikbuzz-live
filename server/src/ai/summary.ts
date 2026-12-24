@@ -50,7 +50,7 @@ export async function summariseInnings(
 ): Promise<void> {
   const facts = factsFor(innings, first);
   const written = deps.useAi
-    ? await deps.ai.json({ purpose: 'summary', system: SYSTEM, data: facts, schema, timeoutMs: 12_000, maxTokens: 1_500 })
+    ? await deps.ai.json({ purpose: 'summary', system: SYSTEM, data: facts, schema, timeoutMs: 12_000, maxTokens: 1_500, tries: 2 })
     : null;
   const text = written ? [written.summary, ...written.highlights].join('\n') : '';
   const ok = written !== null && written.highlights.length === 3

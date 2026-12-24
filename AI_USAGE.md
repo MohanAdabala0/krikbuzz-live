@@ -5,7 +5,7 @@ This project was built with AI help, as the contest allows. This file says plain
 | Date | Tool | What it did | How it was checked |
 | --- | --- | --- | --- |
 | 24 Dec 2026 | Claude (Opus 5.6) | Wrote the plan from the problem statement, checked hosting and AI prices, and wrote the first version of the whole app: scoring engine, simulator, server, tests, web app and documents | 107 automatic tests, a local 50-fan load test, and automated accessibility checks in a real browser |
-| 24 Dec 2026 | Claude (Opus 5.6) | Tested the live site. Found that visitors shared a few request limits, because the server read the address of the host's proxy instead of the visitor's, and that a fan who joined just after an over began was offered a closed over. Fixed both and wrote a script that checks every endpoint on a running site | 115 automatic tests, and the script and 50-fan test run against the live site |
+| 24 Dec 2026 | Claude (Opus 5.6) | Tested the live site. Found that visitors shared a few request limits, because the server read the address of the host's proxy instead of the visitor's, and that a fan who joined just after an over began was offered a closed over. Fixed both and wrote a script that checks every endpoint on a running site | 119 automatic tests, and the script and 50-fan test run against the live site |
 
 Mohan set the goals and priorities: a stack without limits, security throughout, low running cost, and honest use of psychology in the design.
 
