@@ -1,0 +1,108 @@
+import type { IncomingMessage } from 'node:http';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { Auth, authRoutes } from './auth/auth.js';
+import type { Config } from './config.js';
+import { createPool, type Db } from './db/pool.js';
+import { migrate } from './db/migrate.js';
+import { ApiError } from './errors.js';
+import { matchRoutes } from './match/routes.js';
+import { MatchRunner } from './match/runner.js';
+import { type Bus, LocalBus, RedisBus } from './realtime/bus.js';
+import { Hub } from './realtime/hub.js';
+
+export interface RunningApp {
+  app: FastifyInstance;
+  db: Db;
+  bus: Bus;
+  auth: Auth;
+  close(): Promise<void>;
+}
+
+/**
+ * The visitor's address. Each proxy in front of us adds one entry to the end
+ * of X-Forwarded-For, so only the last few can be trusted. Anything earlier
+ * was typed by the visitor and could be fake.
+ */
+export function clientIp(request: IncomingMessage, trustedHops: number): string {
+  const direct = request.socket.remoteAddress ?? 'unknown';
+  if (trustedHops === 0) return direct;
+  const chain = String(request.headers['x-forwarded-for'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  return chain.at(-trustedHops) ?? direct;
+}
+
+/** Builds and wires every part, in the order they depend on each other. */
+export async function createApp(config: Config, options: { runDemo?: boolean } = {}): Promise<RunningApp> {
+  const app = Fastify({
+    logger: { level: config.LOG_LEVEL, redact: ['req.headers.authorization'] },
+    bodyLimit: 10_240,
+    // The same rule as clientIp above: trust only the proxies we know are there.
+    trustProxy: (_address: string, hop: number) => hop < config.TRUST_PROXY_HOPS,
+  });
+  const db = createPool(config.DATABASE_URL);
+  // An idle connection dropping is normal. Without this line it would crash the server.
+  db.on('error', (err) => app.log.warn({ err }, 'idle database connection dropped'));
+  await migrate(db);
+
+  const bus: Bus = config.REDIS_URL
+    ? new RedisBus(config.REDIS_URL, (err) => app.log.warn({ err }, 'redis problem'))
+    : new LocalBus();
+  const auth = new Auth(db, config.JWT_SECRET);
+  if (config.ADMIN_EMAIL && config.ADMIN_PASSWORD) {
+    await auth.ensureAdmin(config.ADMIN_EMAIL, config.ADMIN_PASSWORD);
+  }
+  const hub = new Hub(db, bus, app.log, (request) => clientIp(request, config.TRUST_PROXY_HOPS));
+
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"],
+        formAction: ["'self'"],
+      },
+    },
+  });
+  await app.register(rateLimit, { max: 600, timeWindow: '1 minute' });
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ApiError) {
+      return reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } });
+    }
+    const status = (error as { statusCode?: number }).statusCode ?? 500;
+    if (status < 500) {
+      return reply.code(status).send({
+        error: { code: status === 429 ? 'RATE_LIMITED' : 'BAD_REQUEST', message: (error as Error).message },
+      });
+    }
+    // Details go to our log. The visitor learns only that something broke.
+    request.log.error({ err: error }, 'request failed');
+    return reply.code(500).send({ error: { code: 'INTERNAL', message: 'Something went wrong on our side.' } });
+  });
+  app.setNotFoundHandler((_request, reply) =>
+    reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'There is nothing here.' } }));
+
+  app.get('/api/health', async () => {
+    await db.query('SELECT 1');
+    return { status: 'ok' };
+  });
+  authRoutes(app, auth);
+  matchRoutes(app, { db, auth, bus, hub });
+
+  await app.ready();
+  await hub.start(app.server);
+  const runner = new MatchRunner(db, bus, app.log, 'demo', config.BALL_INTERVAL_MS);
+  if (options.runDemo ?? true) runner.start();
+
+  return {
+    app, db, bus, auth,
+    async close() {
+      // Stop bowling first, so the last ball reaches everyone before they are disconnected.
+      await runner.stop();
+      await hub.stop();
+      await app.close();
+      await bus.close();
+      await db.end();
+    },
+  };
+}
