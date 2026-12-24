@@ -7,6 +7,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
+import { overAfter } from '../shared/cricket/overs.js';
 
 const base = (process.argv[2] ?? 'http://localhost:8080').replace(/\/$/, '');
 let failed = 0;
@@ -67,15 +68,24 @@ const seqs = await new Promise<number[]>((resolve, reject) => {
 check('websocket replays, then stays live', seqs.length > 10 && seqs.every((s, i) => s === since + 1 + i), seqs);
 
 const { data: { match: now } } = await call('GET', demo);
-if (now.nextOver) {
+// An over can start while we check, so guess the over after the next one. It is open too.
+const open = now.nextOver && overAfter(now.nextOver);
+if (open) {
   const guess = (over: object, bucket = '6-10', t: string | undefined = token) =>
-    call('POST', `${demo}/predictions`, { ...now.nextOver, ...over, bucket }, t);
-  check('prediction needs a login', (await call('POST', `${demo}/predictions`, { ...now.nextOver, bucket: '6-10' })).status === 401);
-  check('prediction for the next over', (await guess({})).status === 201);
-  check('second prediction is refused', (await guess({}, '11+')).status === 409);
-  check('unknown bucket is refused', (await guess({}, '7-9')).status === 400);
-  if (now.nextOver.over > 1) check('started over is locked', (await guess({ over: now.nextOver.over - 1 })).status === 409);
-} else console.log('skip predictions: this is the last over of a game');
+    call('POST', `${demo}/predictions`, { ...open, ...over, bucket }, t);
+  const refused = await call('POST', `${demo}/predictions`, { ...open, bucket: '6-10' });
+  check('prediction needs a login', refused.status === 401, refused);
+  const first = await guess({});
+  check('prediction for an open over', first.status === 201, first);
+  const again = await guess({}, '11+');
+  check('second prediction is refused', again.status === 409, again);
+  const unknown = await guess({}, '7-9');
+  check('unknown bucket is refused', unknown.status === 400, unknown);
+  if (now.nextOver.over > 1) {
+    const late = await guess({ ...now.nextOver, over: now.nextOver.over - 1 });
+    check('started over is locked', late.status === 409, late);
+  }
+} else console.log('skip predictions: this is the end of a game');
 check('leaderboard', Array.isArray((await call('GET', `${demo}/leaderboard`)).data?.leaderboard));
 
 const say = (text: string) => call('POST', `${demo}/chat`, { text }, token);

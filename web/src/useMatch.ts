@@ -3,6 +3,7 @@ import type {
   BallEvent, ChatMessage, HelloEvent, LeaderboardRow, MatchEvent, OverEndEvent, PresenceEvent,
 } from '../../shared/events.js';
 import { api, type MatchInfo, type NextOver, type Summary } from './api.js';
+import { nextOverGiven, overAfter } from '../../shared/cricket/overs.js';
 import { load, save } from './saved.js';
 
 export type Connection = 'connecting' | 'live' | 'reconnecting';
@@ -44,8 +45,10 @@ function reduce(state: MatchStore, action: Action): MatchStore {
   switch (action.type) {
     case 'loaded': {
       const { info, ...lists } = action;
+      const newest = lists.balls.at(-1);
       return {
-        ...state, phase: 'ready', title: info.title, online: info.online, nextOver: info.nextOver,
+        ...state, phase: 'ready', title: info.title, online: info.online,
+        nextOver: newest ? nextOverGiven(info.nextOver, newest, newest.game !== info.game) : info.nextOver,
         previousResult: info.previousResult, balls: lists.balls, leaderboard: lists.leaderboard,
         chat: lists.chat, summaries: lists.summaries,
       };
@@ -61,7 +64,12 @@ function receive(state: MatchStore, m: MatchEvent | PresenceEvent): MatchStore {
     case 'ball': {
       const last = state.balls.at(-1);
       if (last && m.seq <= last.seq) return state;
-      return { ...state, balls: last && last.game === m.game ? [...state.balls, m] : [m] };
+      const sameGame = last?.game === m.game;
+      return {
+        ...state,
+        balls: sameGame ? [...state.balls, m] : [m],
+        nextOver: nextOverGiven(state.nextOver, m, !sameGame),
+      };
     }
     case 'commentary':
       return {
@@ -69,10 +77,7 @@ function receive(state: MatchStore, m: MatchEvent | PresenceEvent): MatchStore {
         balls: state.balls.map((b) => (b.seq === m.seq ? { ...b, commentary: { text: m.text, source: m.source } } : b)),
       };
     case 'over_start':
-      return {
-        ...state,
-        nextOver: m.over < 20 ? { innings: m.innings, over: m.over + 1 } : m.innings === 1 ? { innings: 2, over: 1 } : null,
-      };
+      return { ...state, nextOver: overAfter(m) };
     case 'over_end': return { ...state, lastOver: m };
     case 'game_end': return { ...state, previousResult: m.result };
     case 'leaderboard': return { ...state, leaderboard: m.leaderboard };

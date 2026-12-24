@@ -1,8 +1,9 @@
 import type { Bucket, ChatMessage, BallEvent, LeaderboardRow, SummaryEvent } from '../../shared/events.js';
+import type { NextOver } from '../../shared/cricket/overs.js';
 
 export interface User { id: string; email: string; name: string; role: 'fan' | 'admin' }
 export interface Session { token: string; user: User }
-export interface NextOver { innings: 1 | 2; over: number }
+export type { NextOver };
 export interface MatchInfo {
   id: string; title: string; lastSeq: number; firstSeq: number; game: number | null; online: number;
   teams: { name: string; short: string }[]; nextOver: NextOver | null; previousResult: string | null;
