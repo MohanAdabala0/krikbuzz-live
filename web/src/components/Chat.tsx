@@ -31,7 +31,8 @@ export function Chat({ messages, userId, requireLogin }: Props) {
     atBottom.current = true;
     try {
       await api.say(session.token, message);
-      setText('');
+      // Keep anything typed while this one was on its way.
+      setText((now) => (now.trim() === message ? '' : now));
     } catch (e) {
       // The words stay in the box, ready to fix or resend.
       setError((e as Error).message);
