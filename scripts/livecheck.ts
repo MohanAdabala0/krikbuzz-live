@@ -118,15 +118,19 @@ check('alerts refuse an address that is not a push service', (await call('POST',
 check('simulate without a login', (await call('POST', `${demo}/simulate`, {})).status === 401);
 check('simulate as a fan', (await call('POST', `${demo}/simulate`, {}, token)).status === 403);
 
-// If an invented address were believed, each one would start with a fresh allowance.
+// If an invented address were believed, every one of these would have a full allowance.
+// Several tries, because our own requests may leave through more than one real address.
 const left: number[] = [];
-for (let i = 1; i <= 3; i++) {
+let limit = 0;
+for (let i = 1; i <= 10; i++) {
+  const invented = `203.0.113.${Math.ceil(Math.random() * 250)}`;
   const r = await call('GET', '/api/health', undefined, undefined, {
-    'x-forwarded-for': `203.0.113.${i}`, 'x-real-ip': `203.0.113.${i}`,
+    'x-forwarded-for': invented, 'x-real-ip': invented,
   });
+  limit = Number(r.headers.get('x-ratelimit-limit'));
   left.push(Number(r.headers.get('x-ratelimit-remaining')));
 }
-check('a faked address does not reset the rate limit', left[2]! < left[0]!, left);
+check('a faked address does not reset the rate limit', left.some((n) => n < limit - 1), left);
 
 const recent = (await call('GET', `${demo}/balls?since=${Math.max(0, now.lastSeq - 30)}`)).data.balls as any[];
 const count = (source: string) => recent.filter((b) => b.commentary?.source === source).length;
