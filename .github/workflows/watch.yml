@@ -1,0 +1,20 @@
+# Looks at the live site twice an hour. If the match has stopped, this fails and GitHub emails the owner.
+name: watch the live site
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Is the match moving, and is there room on the disk?
+        run: |
+          # The retries cover the moment when a new version is starting.
+          status=$(curl -sS --fail-with-body --retry 5 --retry-delay 20 --retry-all-errors --max-time 15 "$SITE/api/status")
+          echo "$status"
+          echo "$status" | jq -e '.status == "ok" and .databaseMb < 400'
+        env:
+          SITE: https://krikbuzz-live-production-bf23e39c.up.railway.app

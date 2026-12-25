@@ -4,6 +4,7 @@ import type { ChatMessage } from '../../../shared/events.js';
 import type { Ai } from '../ai/client.js';
 import type { Auth, User } from '../auth/auth.js';
 import { type Db, inTransaction } from '../db/pool.js';
+import type { ReadCache } from '../match/cache.js';
 import { ApiError, parse } from '../errors.js';
 import type { Bus } from '../realtime/bus.js';
 import { moderate } from './moderation.js';
@@ -42,8 +43,8 @@ async function reserve(db: Db, user: User, matchId: string, text: string) {
   });
 }
 
-export function chatRoutes(app: FastifyInstance, deps: { db: Db; auth: Auth; bus: Bus; ai: Ai }): void {
-  const { db, auth, bus, ai } = deps;
+export function chatRoutes(app: FastifyInstance, deps: { db: Db; auth: Auth; bus: Bus; ai: Ai; cache: ReadCache }): void {
+  const { db, auth, bus, ai, cache } = deps;
   const requireMatch = async (id: string) => {
     const { rowCount } = await db.query('SELECT 1 FROM matches WHERE id = $1', [id]);
     if (!rowCount) throw new ApiError(404, 'MATCH_NOT_FOUND', 'There is no such match.');
@@ -71,16 +72,18 @@ export function chatRoutes(app: FastifyInstance, deps: { db: Db; auth: Auth; bus
     return reply.code(201).send({ message });
   });
 
-  app.get('/api/matches/:id/chat', async (request) => {
+  app.get('/api/matches/:id/chat', async (request, reply) => {
     const { id } = parse(params, request.params);
-    await requireMatch(id);
-    const { rows } = await db.query<Omit<ChatMessage, 'at'> & { at: Date }>(
-      `SELECT c.id, c.user_id AS "userId", u.name, c.text, c.created_at AS at
-       FROM chat_messages c JOIN users u ON u.id = c.user_id
-       WHERE c.match_id = $1 AND c.status = 'allowed'
-         -- Older talk was about a different game.
-         AND c.created_at > now() - interval '3 hours'
-       ORDER BY c.id DESC LIMIT $2`, [id, HISTORY]);
-    return { messages: rows.reverse() };
+    return cache.send(reply, id, 'chat', async () => {
+      await requireMatch(id);
+      const { rows } = await db.query<Omit<ChatMessage, 'at'> & { at: Date }>(
+        `SELECT c.id, c.user_id AS "userId", u.name, c.text, c.created_at AS at
+         FROM chat_messages c JOIN users u ON u.id = c.user_id
+         WHERE c.match_id = $1 AND c.status = 'allowed'
+           -- Older talk was about a different game.
+           AND c.created_at > now() - interval '3 hours'
+         ORDER BY c.id DESC LIMIT $2`, [id, HISTORY]);
+      return { messages: rows.reverse() };
+    });
   });
 }

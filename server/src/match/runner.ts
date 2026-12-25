@@ -16,6 +16,8 @@ import {
 const RETRY_MS = 1_000;
 /** Pause between balls when an admin asks for some early. */
 const HURRY_MS = 300;
+/** A server silent for this long loses the match to another one. */
+const FROZEN_SECONDS = 10;
 
 /** Told about the match as it happens. Used for commentary, which must never slow a ball down. */
 export interface MatchObserver {
@@ -123,24 +125,41 @@ export class MatchRunner {
   }
 
   private async holdLock(): Promise<boolean> {
-    if (this.lock) return true;
-    const client = await this.db.connect();
-    const { rows } = await client.query<{ ok: boolean }>(
-      'SELECT pg_try_advisory_lock(hashtext($1)) AS ok', [`runner:${this.matchId}`]);
-    if (!rows[0]?.ok) {
-      client.release();
-      return false;
+    if (this.lock) {
+      const held = this.lock;
+      // Tells Postgres that we are alive, and finds out if the lock is gone. The ball does not wait for
+      // the answer: if another server has taken over, saving the ball fails, because its number is taken.
+      held.query('SELECT 1').catch((err: unknown) => this.lostLock(held, err));
+      return true;
     }
-    client.on('error', () => {
-      // The connection dropped, and the lock went with it.
-      if (this.lock !== client) return;
-      this.lock = null;
-      this.position = null;
+    const client = await this.db.connect();
+    try {
+      const { rows } = await client.query<{ ok: boolean }>(
+        'SELECT pg_try_advisory_lock(hashtext($1)) AS ok', [`runner:${this.matchId}`]);
+      if (!rows[0]?.ok) {
+        client.release();
+        return false;
+      }
+      // A frozen computer does not hang up, so without this it would keep the lock, and the match would stop.
+      const patience = Math.max(FROZEN_SECONDS * 1_000, 4 * this.intervalMs);
+      await client.query(`SET idle_session_timeout = ${patience}`);
+    } catch (error) {
+      // Give the connection back whatever happens. There are only a few.
       client.release(true);
-    });
+      throw error;
+    }
+    client.on('error', (err) => this.lostLock(client, err));
     this.lock = client;
     this.log.info({ matchId: this.matchId }, 'this server now runs the match');
     return true;
+  }
+
+  /** The connection dropped, and the lock went with it. */
+  private lostLock(client: pg.PoolClient, err: unknown): void {
+    if (this.lock !== client) return;
+    this.log.warn({ err }, 'lost the lock on the match');
+    this.position = null;
+    void this.releaseLock();
   }
 
   private async releaseLock(): Promise<void> {

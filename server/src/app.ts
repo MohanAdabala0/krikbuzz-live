@@ -11,6 +11,9 @@ import { Auth, authRoutes } from './auth/auth.js';
 import type { Config } from './config.js';
 import { createPool, type Db } from './db/pool.js';
 import { migrate } from './db/migrate.js';
+import { ReadCache } from './match/cache.js';
+import { startCleanUp } from './match/cleanup.js';
+import { statusRoutes } from './status.js';
 import { ApiError } from './errors.js';
 import { askRoutes } from './ai/ask.js';
 import { Ai, type Provider } from './ai/client.js';
@@ -143,9 +146,12 @@ export async function createApp(config: Config, options: AppOptions = {}): Promi
     return { status: 'ok' };
   });
   authRoutes(app, auth, visitorIp);
-  matchRoutes(app, { db, auth, bus, hub });
-  predictionRoutes(app, { db, auth });
-  chatRoutes(app, { db, auth, bus, ai });
+  const cache = new ReadCache((matchId) => hub.version(matchId));
+  matchRoutes(app, { db, auth, bus, hub, cache });
+  predictionRoutes(app, { db, auth, cache });
+  chatRoutes(app, { db, auth, bus, ai, cache });
+  const redis = () => (limits === null ? 'not used' : limits.status === 'ready' ? 'ok' : 'down');
+  statusRoutes(app, { db, hub, redis });
   askRoutes(app, { db, ai });
   const alerts = new WicketAlerts(db, app.log, options.sendAlert);
   pushRoutes(app, { db, alerts });
@@ -167,7 +173,10 @@ export async function createApp(config: Config, options: AppOptions = {}): Promi
 
   await app.ready();
   await hub.start(app.server);
-  const runner = new MatchRunner(db, bus, app.log, 'demo', config.BALL_INTERVAL_MS, {
+  // The match has its own few connections, so a rush of visitors can never hold up a ball.
+  const matchDb = createPool(config.DATABASE_URL, 3);
+  matchDb.on('error', (err) => app.log.warn({ err }, 'idle database connection dropped'));
+  const runner = new MatchRunner(matchDb, bus, app.log, 'demo', config.BALL_INTERVAL_MS, {
     overPlanned: (balls) => commentator.overPlanned(balls),
     ballBowled: (ball) => {
       commentator.ballBowled(ball);
@@ -179,17 +188,19 @@ export async function createApp(config: Config, options: AppOptions = {}): Promi
     },
   });
   if (options.runDemo ?? true) runner.start();
+  const cleaning = config.KEEP_GAMES ? startCleanUp(db, config.KEEP_GAMES, app.log) : undefined;
 
   return {
     app, db, bus, auth,
     async close() {
+      clearInterval(cleaning);
       // Stop bowling first, so the last ball reaches everyone before they are disconnected.
       await runner.stop();
       await hub.stop();
       await app.close();
       limits?.disconnect();
       await bus.close();
-      await db.end();
+      await Promise.all([db.end(), matchDb.end()]);
     },
   };
 }

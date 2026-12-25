@@ -92,15 +92,28 @@ If Redis stops completely, a server that has heard nothing for five seconds read
 | Replay window in memory | Simple, provably gap-free | About 500 balls per match held on each server |
 | A whole over's commentary in one request | About a sixth of the requests | AI sees the over early, so it is told never to hint at later balls |
 | AI commentary only while someone watches | Much lower cost | Unwatched balls keep template lines. The last 12 are rewritten when a fan arrives |
+| Public answers shared for up to a second | About five times more requests a second on the same computer | A score read over HTTP can be a second old if Redis is away. Live balls are not affected |
 | `seq` claimed with a compare-and-set | Two servers can never both bowl a ball | One extra row update per ball |
 
 ## Two servers
 
-With `REDIS_URL` set, any number of servers can run. A Postgres advisory lock chooses the one that bowls, and if it stops another takes over. Balls, chat and fan counts travel over Redis, and request limits are counted there, so a visitor has one allowance and not one per server. If Redis is away, requests are let through without those limits, because scores matter more, while login attempts and chat are still limited. Only the cap on WebSockets is counted by each server.
+With `REDIS_URL` set, any number of servers can run. A Postgres advisory lock chooses the one that bowls, and if it stops another takes over. A server that crashes loses the lock at once. A server that freezes does not hang up, so Postgres closes the lock's connection after 10 silent seconds. If the frozen server then wakes up, it cannot repeat a ball, because the next `seq` is already taken. Balls, chat and fan counts travel over Redis, and request limits are counted there, so a visitor has one allowance and not one per server. If Redis is away, requests are let through without those limits, because scores matter more, while login attempts and chat are still limited. Only the cap on WebSockets is counted by each server.
+
+## A rush of visitors
+
+- **Shared reads.** The match, balls, table, chat and summaries are the same for everyone. Each server reads them from Postgres once per change, however many people ask (`server/src/match/cache.ts`). An answer is dropped as soon as anything happens in the match, so nobody is shown an old score.
+- **A separate lane for the match.** The simulator has its own database connections, so visitors waiting for theirs cannot hold up a ball.
+- **Nothing waits forever.** Every database call gives up after 8 seconds, even if the database has vanished.
+
+## Looking after it
+
+- `/api/health` says the server is on. `/api/status` says the match is moving, and answers 503 if no ball came for 30 seconds. `.github/workflows/watch.yml` checks it twice an hour.
+- The match writes about 19 MB a day. `KEEP_GAMES` deletes the ball by ball record of older games. It is off unless set, because deleting is for the owner to decide.
+- Every push runs the tests, GitHub's CodeQL security scan, and a check of our packages for known holes.
 
 ## What breaks first at 100,000 fans
 
 1. **Connections.** Each server accepts 5,000 fans, a deliberate cap. 100,000 fans need at least 20 servers behind Redis.
 2. **Sending.** One ball of about 700 bytes to 100,000 fans every 2.5 seconds is about 40,000 messages and 28 MB a second in total. Shorter messages and compression would help.
-3. **The reconnect rush.** After an outage everyone returns at once. Replay comes from memory, and phones wait a random time before retrying, but the first page load still reads Postgres. The next step is caching the match snapshot for a second.
+3. **The reconnect rush.** After an outage everyone returns at once. Replay comes from memory, phones wait a random time before retrying, and page loads share one database read, so what is left is the work of answering each request. A CDN keeping these answers for a second would take most of it.
 4. **Chat.** With thousands of messages a second, nobody can read it and every message goes to everyone. It would need rooms.

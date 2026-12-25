@@ -336,3 +336,6 @@ dialog::backdrop { background: rgb(10 15 43 / .7); }
 .league-forms h3 { font: 600 1.25rem/1.4 var(--numerals); }
 .league-forms label { display: block; padding: 4px 0; }
 .league-forms div { display: flex; gap: 8px; }
+
+.broken { display: grid; justify-items: start; gap: 12px; max-width: 480px; margin: 20vh auto 0; padding: 24px; }
+.broken h1 { font: 600 1.75rem/1.2 var(--numerals); }

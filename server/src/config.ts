@@ -24,6 +24,8 @@ const schema = z.object({
   AI_DAILY_COMMENTARY: z.coerce.number().int().min(0).default(2000),
   AI_DAILY_ASK: z.coerce.number().int().min(0).default(2000),
   AI_DAILY_MODERATION: z.coerce.number().int().min(0).default(5000),
+  /** Older games lose their ball by ball record, to save disk space. Unset, nothing is ever deleted. */
+  KEEP_GAMES: optional(z.coerce.number().int().min(10)),
   LOG_LEVEL: z.string().default('info'),
 });
 

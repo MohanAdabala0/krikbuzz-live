@@ -31,6 +31,8 @@ interface Room {
   /** Every ball that can be replayed, with its ready-to-send text. Always in order, with no gaps. */
   recent: { ball: BallEvent; json: string }[];
   lastSeq: number;
+  /** Goes up with every event, so an answer worked out earlier can be recognised as old. */
+  version: number;
   /** When we last heard of a ball. */
   lastBallAt: number;
   /** Makes incoming balls wait their turn while a gap is being repaired. */
@@ -70,7 +72,7 @@ export class Hub {
     const loading: Promise<void>[] = [];
     for (const { id } of await listMatches(this.db)) {
       const room: Room = {
-        matchId: id, clients: new Set(), recent: [], lastSeq: 0, lastBallAt: Date.now(), queue: Promise.resolve(), announcedOnline: -1,
+        matchId: id, clients: new Set(), recent: [], lastSeq: 0, version: 0, lastBallAt: Date.now(), queue: Promise.resolve(), announcedOnline: -1,
         onlineByServer: new Map(),
       };
       this.rooms.set(id, room);
@@ -99,6 +101,16 @@ export class Hub {
     this.wss.close();
   }
 
+  /** A short name for this server, so two of them can be told apart. */
+  get name(): string {
+    return this.serverId.slice(0, 8);
+  }
+
+  /** Changes whenever anything happens in the match. */
+  version(matchId: string): number {
+    return this.rooms.get(matchId)?.version ?? 0;
+  }
+
   /** Fans watching a match, across every server. */
   online(matchId: string): number {
     const room = this.rooms.get(matchId);
@@ -113,6 +125,7 @@ export class Hub {
   private receive(event: MatchEvent): void {
     const room = this.rooms.get(event.matchId);
     if (!room) return;
+    room.version += 1;
     room.queue = room.queue
       .then(async () => {
         if (event.type !== 'ball') {
@@ -149,6 +162,7 @@ export class Hub {
     room.recent.push({ ball, json });
     if (newGame) room.recent = room.recent.filter((r) => r.ball.game > ball.game - REPLAY_GAMES);
     room.lastSeq = ball.seq;
+    room.version += 1;
     room.lastBallAt = Date.now();
     for (const client of room.clients) {
       if (client.lastSent >= ball.seq) continue;
@@ -213,7 +227,7 @@ export class Hub {
     const client: Client = { socket, ip, lastSent: room.lastSeq, alive: true };
 
     const hello: HelloEvent = {
-      type: 'hello', matchId: room.matchId, server: this.serverId.slice(0, 8), lastSeq: room.lastSeq, oldestSeq, truncated: from < oldestSeq - 1,
+      type: 'hello', matchId: room.matchId, server: this.name, lastSeq: room.lastSeq, oldestSeq, truncated: from < oldestSeq - 1,
     };
     socket.send(JSON.stringify(hello));
     // seq has no gaps, so the first missed ball's place in the list is simple arithmetic.

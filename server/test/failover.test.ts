@@ -42,6 +42,22 @@ it('shares balls between two servers, and either can take over', async () => {
   onTwo.drop();
 });
 
+it('loses no ball when the connection holding the match drops', async () => {
+  const [one] = servers;
+  const phone = new Phone(one!, 0);
+  await until(() => phone.balls.length > 0);
+  for (let i = 0; i < 3; i++) {
+    const before = phone.lastSeq;
+    const { rowCount } = await one!.db.query(
+      `SELECT pg_terminate_backend(pid) FROM pg_locks
+       WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`);
+    expect(rowCount).toBeGreaterThan(0);
+    await until(() => phone.lastSeq > before + 10);
+  }
+  expect(phone.seqs).toEqual(range(phone.seqs[0]!, phone.lastSeq));
+  phone.drop();
+});
+
 it('gives a visitor one allowance across two servers', async () => {
   const two = await start();
   const left = async (server: TestServer) =>

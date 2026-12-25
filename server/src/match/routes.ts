@@ -9,6 +9,7 @@ import type { Db } from '../db/pool.js';
 import { ApiError, parse } from '../errors.js';
 import type { Bus } from '../realtime/bus.js';
 import type { Hub } from '../realtime/hub.js';
+import type { ReadCache } from './cache.js';
 import {
   ballsOfGame, ballsSince, getMatch, listMatches, rebuildGame, recentGames, teamByShort,
 } from './repo.js';
@@ -50,12 +51,13 @@ async function snapshot(db: Db, id: string) {
   };
 }
 
-export function matchRoutes(app: FastifyInstance, deps: { db: Db; auth: Auth; bus: Bus; hub: Hub }): void {
-  const { db, auth, bus, hub } = deps;
+export function matchRoutes(app: FastifyInstance, deps: { db: Db; auth: Auth; bus: Bus; hub: Hub; cache: ReadCache }): void {
+  const { db, auth, bus, hub, cache } = deps;
+  const current = (id: string) => cache.read(id, 'match', () => snapshot(db, id));
 
   app.get('/api/matches', async () => {
     const matches = await Promise.all((await listMatches(db)).map(async ({ id }) => {
-      const { innings: _tooLong, ...summary } = { innings: null, ...(await snapshot(db, id)) };
+      const { innings: _tooLong, ...summary } = { innings: null, ...(await current(id)) };
       return { ...summary, online: hub.online(id) };
     }));
     return { matches };
@@ -63,23 +65,27 @@ export function matchRoutes(app: FastifyInstance, deps: { db: Db; auth: Auth; bu
 
   app.get('/api/matches/:id', async (request) => {
     const { id } = parse(matchParams, request.params);
-    return { match: { ...(await snapshot(db, id)), online: hub.online(id) } };
+    return { match: { ...(await current(id)), online: hub.online(id) } };
   });
 
-  app.get('/api/matches/:id/balls', async (request) => {
+  app.get('/api/matches/:id/balls', async (request, reply) => {
     const { id } = parse(matchParams, request.params);
     const { since } = parse(sinceQuery, request.query);
-    if (!(await getMatch(db, id))) throw new ApiError(404, 'MATCH_NOT_FOUND', 'There is no such match.');
-    return ballsSince(db, id, since);
+    return cache.send(reply, id, `balls ${since}`, async () => {
+      if (!(await getMatch(db, id))) throw new ApiError(404, 'MATCH_NOT_FOUND', 'There is no such match.');
+      return ballsSince(db, id, since);
+    });
   });
 
-  app.get('/api/matches/:id/summaries', async (request) => {
+  app.get('/api/matches/:id/summaries', async (request, reply) => {
     const { id } = parse(matchParams, request.params);
-    const { rows } = await db.query(
-      `SELECT g.number AS game, s.innings, s.summary, s.highlights, s.source
-       FROM innings_summaries s JOIN games g ON g.id = s.game_id
-       WHERE g.match_id = $1 ORDER BY g.number DESC, s.innings DESC LIMIT 3`, [id]);
-    return { summaries: rows };
+    return cache.send(reply, id, 'summaries', async () => {
+      const { rows } = await db.query(
+        `SELECT g.number AS game, s.innings, s.summary, s.highlights, s.source
+         FROM innings_summaries s JOIN games g ON g.id = s.game_id
+         WHERE g.match_id = $1 ORDER BY g.number DESC, s.innings DESC LIMIT 3`, [id]);
+      return { summaries: rows };
+    });
   });
 
   app.post('/api/matches/:id/simulate',

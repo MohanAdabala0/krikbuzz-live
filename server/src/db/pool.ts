@@ -7,8 +7,13 @@ pg.types.setTypeParser(pg.types.builtins.INT8, Number);
 export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
 
-export function createPool(connectionString: string): Db {
-  return new pg.Pool({ connectionString, max: 10, statement_timeout: 5_000, connectionTimeoutMillis: 5_000 });
+export function createPool(connectionString: string, max = 10): Db {
+  return new pg.Pool({
+    connectionString, max, statement_timeout: 5_000, connectionTimeoutMillis: 5_000,
+    // Postgres enforces statement_timeout, which is no help if Postgres itself has vanished.
+    // This one is our own clock, so nothing here can wait forever.
+    query_timeout: 8_000, keepAlive: true,
+  });
 }
 
 /** Runs `work` so that either every change in it is saved, or none is. */

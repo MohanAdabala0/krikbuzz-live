@@ -4,6 +4,7 @@ import { BUCKETS, type Bucket, type LeaderboardRow } from '../../../shared/event
 import type { Auth, User } from '../auth/auth.js';
 import { OVERS_PER_INNINGS } from '../../../shared/cricket/engine.js';
 import { type Db, inTransaction, type Tx } from '../db/pool.js';
+import type { ReadCache } from '../match/cache.js';
 import { ApiError, parse } from '../errors.js';
 import type { GameRow } from '../match/repo.js';
 
@@ -84,7 +85,7 @@ async function standing(db: Db, matchId: string, userId: string): Promise<Leader
   return rows[0] ?? null;
 }
 
-export function predictionRoutes(app: FastifyInstance, { db, auth }: { db: Db; auth: Auth }): void {
+export function predictionRoutes(app: FastifyInstance, { db, auth, cache }: { db: Db; auth: Auth; cache: ReadCache }): void {
   app.post('/api/matches/:id/predictions', async (request, reply) => {
     const user = await auth.requireUser(request);
     const { id } = parse(params, request.params);
@@ -102,10 +103,12 @@ export function predictionRoutes(app: FastifyInstance, { db, auth }: { db: Db; a
     return { predictions: rows, standing: await standing(db, id, user.id) };
   });
 
-  app.get('/api/matches/:id/leaderboard', async (request) => {
+  app.get('/api/matches/:id/leaderboard', async (request, reply) => {
     const { id } = parse(params, request.params);
-    const found = await db.query('SELECT 1 FROM matches WHERE id = $1', [id]);
-    if (!found.rowCount) throw new ApiError(404, 'MATCH_NOT_FOUND', 'There is no such match.');
-    return { leaderboard: await leaderboard(db, id) };
+    return cache.send(reply, id, 'leaderboard', async () => {
+      const found = await db.query('SELECT 1 FROM matches WHERE id = $1', [id]);
+      if (!found.rowCount) throw new ApiError(404, 'MATCH_NOT_FOUND', 'There is no such match.');
+      return { leaderboard: await leaderboard(db, id) };
+    });
   });
 }

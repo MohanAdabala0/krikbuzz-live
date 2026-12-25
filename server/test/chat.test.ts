@@ -86,6 +86,7 @@ describe('chat', () => {
     const shown = async () => (await call(server, 'GET', '/api/matches/demo/chat')).body.messages.map((m: any) => m.text);
     expect(await shown()).toContain('about the last game');
     await server.db.query("UPDATE chat_messages SET created_at = now() - interval '4 hours' WHERE id = $1", [body.message.id]);
-    expect(await shown()).not.toContain('about the last game');
+    // The list may be remembered for a second.
+    await until(async () => !(await shown()).includes('about the last game'));
   });
 });

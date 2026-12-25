@@ -57,6 +57,7 @@ These logins are public on purpose, and protect nothing private. The admin's onl
 | Extra | Chase comparison | Done. How the first team stood after the same number of balls |
 | Extra | "While you were away" summary | Done |
 | Extra | Private friends leagues with a join code | Done |
+| Extra | `GET /api/status`: is the match really moving? | Done. A scheduled job looks at it twice an hour and emails us if the match has stopped |
 
 ## API
 
