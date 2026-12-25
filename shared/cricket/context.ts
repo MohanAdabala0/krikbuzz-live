@@ -127,8 +127,10 @@ export function matchNotes(innings: readonly BallEvent[], most = 3): string[] {
   // Always true but less special. Each ball gets just one, in turn, so the commentary does not repeat itself.
   const steady: string[] = [];
   if (!over) {
-    if (need !== null) steady.push(`${b.battingTeam} need ${need} from ${some(left, 'ball')}.`);
-    if (need !== null && left > 30) steady.push(`The required rate is ${b.score.requiredRate} runs an over.`);
+    if (need !== null) {
+      steady.push(left > 30 && b.seq % 4 < 2 ? `The required rate is ${b.score.requiredRate} runs an over.`
+        : `${b.battingTeam} need ${need} from ${some(left, 'ball')}.`);
+    }
     if (need === null && legalBalls >= 36) {
       steady.push(`At this rate ${b.battingTeam} are heading for about ${Math.round((runs / legalBalls) * MAX_LEGAL_BALLS)}.`);
     }

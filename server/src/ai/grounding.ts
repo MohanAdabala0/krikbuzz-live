@@ -32,7 +32,7 @@ const MATCH_TALK = /\b(no|without an?|since the last) (wickets?|boundar(y|ies))\
 
 /**
  * Why a commentary line cannot be used, or null if everything it says is true.
- * `note` is the one sentence about the match that the line says it used.
+ * `note` is the one sentence about the match that the line may draw on.
  */
 export function problemWithLine(
   line: string, ball: BallEvent, note = '',
@@ -59,4 +59,10 @@ export function problemWithLine(
   if (claims.some(([words, isTrue]) => !isTrue && words.test(aboutThisBall))) return 'event';
   if (!numbersAreGrounded(line, facts)) return 'number';
   return playersAreGrounded(line, names) ? null : 'player';
+}
+
+/** A line may draw on any one note, but not mix the numbers of two. */
+export function problemWithNotes(line: string, ball: BallEvent, notes: readonly string[]) {
+  const problems = ['', ...notes].map((note) => problemWithLine(line, ball, note));
+  return problems.includes(null) ? null : problems.at(-1)!;
 }

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BallEvent } from '../../shared/events.js';
 import { REFUSAL } from '../src/ai/ask.js';
 import { autoLine } from '../src/ai/commentary.js';
-import { numbersAreGrounded, problemWithLine } from '../src/ai/grounding.js';
+import { numbersAreGrounded, problemWithLine, problemWithNotes } from '../src/ai/grounding.js';
 import { FakeAi } from './fake-ai.js';
 import { call, Phone, resetDatabase, startServer, type TestServer, until } from './helpers.js';
 
@@ -28,11 +28,14 @@ describe('checks on AI text', () => {
     ['a crowd we know nothing about', 'Four! The crowd is on its feet.'],
     ['markup', 'Four <b>runs</b> to Velkar'],
   ])('rejects %s', (_why, line) => expect(problemWithLine(line, four)).not.toBeNull());
-  it('allows a fact about the match only when the line says which one it used', () => {
+  it('allows one fact about the match, and never a mix of two', () => {
     const drought = 'It is the first boundary in 14 balls.';
     const line = 'Velkar finds the fence at last, the first boundary in 14 balls!';
     expect(problemWithLine(line, four, drought)).toBeNull();
     expect(problemWithLine(line, four)).toBe('number');
+    const batter = 'Arjun Velkar has 31 off 19 balls.';
+    expect(problemWithNotes(line, four, [batter, drought])).toBeNull();
+    expect(problemWithNotes('Four! His 31 off 19 balls includes the first boundary in 14.', four, [batter, drought])).toBe('number');
     expect(problemWithLine('Four! And that will win the match by 12 runs.', four, drought)).toBe('event');
   });
   it('can talk about boundaries and wickets without claiming one', () => {
@@ -59,7 +62,6 @@ describe('with AI working', () => {
         return { lines: data.map((b: any, i: number) => ({
           seq: b.seq,
           // Every third line lies, to prove that lies are caught.
-          note: b.notes.length && 1,
           text: i % 3 === 2 ? `${b.batter} brings up 9999 career runs!` : `${b.bowler} runs in, ${b.batter} on strike. ${b.notes[0] ?? ''}`,
         })) };
       }

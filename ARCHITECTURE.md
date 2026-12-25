@@ -52,7 +52,7 @@ If Redis stops completely, a server that has heard nothing for five seconds read
 
 - **Ask the match:** AI never writes the answer. It only chooses from a fixed list of lookups (`server/src/ai/lookups.ts`). Our code reads the database and writes the sentence. If no lookup fits, the app refuses.
 - **Commentary and summaries:** AI does write these, so code checks them. Every number and player must appear in the facts, and a commentary line may not claim a six, four or wicket that did not happen. A failing text is replaced by a template.
-- **Match context in commentary:** `shared/cricket/context.ts` works out up to three true sentences for each ball from the saved balls of that innings, such as "It ends a partnership of 28 off 26 balls". AI rewords at most one and says which one it used. The line may then contain only that ball's numbers and that one sentence's numbers. The same file works out the partnerships on the scorecard, so the two can never disagree.
+- **Match context in commentary:** `shared/cricket/context.ts` works out up to three true sentences for each ball from the saved balls of that innings, such as "It ends a partnership of 28 off 26 balls". AI rewords at most one. The line may contain only that ball's numbers and the numbers of one of those sentences, never a mix of two. The same file works out the partnerships on the scorecard, so the two can never disagree.
 - **Limits of the check:** it proves that a number is in the facts, not that the sentence uses it correctly. That is why answers to questions use the stricter method.
 
 ## Data model
