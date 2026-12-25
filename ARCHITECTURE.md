@@ -1,24 +1,26 @@
 # Architecture
 
-One Node server runs the API, the WebSocket hub, the simulator and the web app. Postgres is the only source of truth.
+One Node program runs the API, the WebSocket hub, the simulator and the web app. The live site runs two copies of it, joined by Redis. Postgres is the only source of truth.
 
 ```mermaid
 flowchart TB
   phone["Web app (React)"]
-  subgraph server["Node server"]
+  subgraph server["Node server (two copies on the live site)"]
     api["API: login, predictions, chat, ask"]
     hub["WebSocket hub"]
     runner["Match runner: simulator + scoring engine"]
-    bus["Message bus (memory, or Redis between servers)"]
+    bus["Message bus"]
     ai["AI client: budget, timeouts, fallback"]
   end
   pg[("Postgres")]
+  redis[("Redis: passes messages between the servers")]
   llm["Gemini, then Groq"]
   phone <-->|HTTPS| api
   hub -->|balls, chat, leaderboard| phone
   runner -->|1. save| pg
   runner -->|2. publish| bus
   api --> bus --> hub
+  bus <--> redis
   api <--> pg
   runner -. over plan .-> ai
   api --> ai <--> llm
@@ -63,6 +65,7 @@ If Redis stops completely, a server that has heard nothing for five seconds read
 | `predictions` | Bucket, result, points | One per fan per over |
 | `chat_messages` | Text and moderation result | Status is pending, allowed or blocked |
 | `commentary`, `innings_summaries` | Text, and whether AI or a template wrote it | One per ball; one per innings |
+| `login_attempts` | Recent wrong passwords, by a hash of email and address | One count per pair |
 | `ai_usage` | Requests and tokens per day | |
 | `leagues`, `league_members` | Private leagues and who is in them | Unique code; one membership per fan |
 | `push_subscriptions`, `push_keys` | Phones that asked for alerts, and our signing keys | Alerts expire after an hour; one key pair |
@@ -83,7 +86,7 @@ If Redis stops completely, a server that has heard nothing for five seconds read
 
 | Choice | Gain | Cost |
 | --- | --- | --- |
-| Simulator inside the API server | One thing to run and pay for | A deploy pauses the match for a few seconds. It resumes from the last saved ball |
+| Simulator inside the API server | One thing to run and pay for | A restart can pause the match for a few seconds. It resumes from the last saved ball |
 | Replay window in memory | Simple, provably gap-free | About 500 balls per match held on each server |
 | A whole over's commentary in one request | About a sixth of the requests | AI sees the over early, so it is told never to hint at later balls |
 | AI commentary only while someone watches | Much lower cost | Unwatched balls keep template lines. The last 12 are rewritten when a fan arrives |

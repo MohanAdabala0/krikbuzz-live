@@ -109,7 +109,10 @@ const stats = (values: number[]) => {
   return { median: v[Math.floor(v.length / 2)], p99: v[Math.floor(v.length * 0.99)], max: v.at(-1) };
 };
 // This one compares two computers' clocks, so on a remote link it can be off by their difference.
-const delay = stats(live.map((a) => a.at - a.bowledAt));
+// If balls seem to arrive before they were bowled, the clocks differ by at least that much, so take it off.
+const clockGap = Math.min(0, ...live.map((a) => a.at - a.bowledAt));
+const lateness = (a: Arrival) => a.at - a.bowledAt - clockGap;
+const delay = stats(live.map(lateness));
 const spread = stats(live.map((a) => a.at - firstSeen.get(a.seq)!));
 const times = [...firstSeen.values()].sort((a, b) => a - b);
 const gaps = stats(times.slice(1).map((t, i) => t - times[i]!));
@@ -117,12 +120,13 @@ const gaps = stats(times.slice(1).map((t, i) => t - times[i]!));
 console.log(`servers that answered: ${servers.size}`);
 console.log(`balls: ${expected.length}, live deliveries: ${live.length}`);
 console.log('ms from bowled to received  ', delay);
+if (clockGap < 0) console.log(`  the two clocks differ by at least ${-clockGap} ms, so these times are measured from the fastest delivery`);
 console.log('ms between first and last fan', spread);
 console.log('ms between balls            ', gaps);
-const late = live.filter((a) => a.at - a.bowledAt >= 1000);
+const late = live.filter((a) => lateness(a) >= 1000);
 console.log(`deliveries over 1 second: ${late.length} of ${live.length}, on ${new Set(late.map((a) => a.seq)).size} different balls`);
 for (const a of late.slice(0, 5)) {
-  console.log(`  ball ${a.seq}: ${a.at - a.bowledAt} ms, on server ${a.server}, ${a.sinceJoining} ms after that fan joined`);
+  console.log(`  ball ${a.seq}: ${lateness(a)} ms, on server ${a.server}, ${a.sinceJoining} ms after that fan joined`);
 }
 console.log(`reconnections that needed another try: ${retries.length}${retries.length ? ` (${[...new Set(retries)].join(', ')})` : ''}`);
 console.log(`longest pause on the computer running this test: ${Math.round(testerLag.max / 1e6)} ms`);

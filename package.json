@@ -9,7 +9,7 @@
   "scripts": {
     "dev:server": "tsx watch --env-file-if-exists=.env server/src/index.ts",
     "build:server": "tsc -p tsconfig.build.json",
-    "start": "node dist/server/src/index.js",
+    "start": "node --env-file-if-exists=.env dist/server/src/index.js",
     "typecheck": "tsc --noEmit && tsc -p web",
     "test": "vitest run",
     "loadtest": "tsx scripts/loadtest.ts",

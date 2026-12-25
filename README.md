@@ -28,7 +28,12 @@ The server creates its own tables when it starts. AI keys are optional: without 
 
 ## Test logins
 
-_The admin and fan logins will be added before submission._ Anyone can also create a fan account in the app.
+| Role | Email | Password |
+| --- | --- | --- |
+| Fan | `fan@example.com` | `cricket-fan-2026` |
+| Admin | `admin@example.com` | _added before submission_ |
+
+These logins are public on purpose, and protect nothing private. The admin's only extra power is to bowl up to 6 balls early. Anyone can also create a fan account in the app.
 
 ## Feature status
 
@@ -36,7 +41,7 @@ _The admin and fan logins will be added before submission._ Anyone can also crea
 | --- | --- | --- |
 | M1 | Auth and roles | Done |
 | M2 | Live feed and correct scorecard | Done |
-| M3 | Realtime with reconnect replay | Done. 50 fans with reconnects on the live link: no ball lost, slowest delivery 0.42 s |
+| M3 | Realtime with reconnect replay | Done. 50 fans with reconnects on the live link: no ball lost, and every ball within a second in the latest runs |
 | M4 | Predictions and leaderboard | Done |
 | M5 | Fan chat, rate limit, moderation | Done. Word rules first, then AI |
 | M6 | AI commentary and Ask the match | Done, with Gemini. A template line is used when AI is slow or its line fails the fact check |
@@ -63,8 +68,11 @@ All bodies are JSON. Errors look like `{ "error": { "code": "OVER_LOCKED", "mess
 | `GET /api/matches/:id/balls?since=<seq>` | anyone | Every ball after `since`, oldest first |
 | `WS /ws?matchId=<id>&since=<seq>` | anyone | Missed balls first, then live ones |
 | `POST /api/matches/:id/predictions` | fan | `{ innings, over, bucket }`. 409 if the over has started or was already predicted |
+| `GET /api/matches/:id/predictions` | fan | Your last 20 picks with results, and your place in the table |
 | `GET /api/matches/:id/leaderboard` | anyone | Top 20 |
 | `POST /api/matches/:id/chat` | fan | `{ text }`. 422 if blocked, 429 if too fast |
+| `GET /api/matches/:id/chat` | anyone | Recent messages |
+| `GET /api/matches/:id/summaries` | anyone | Innings summaries with 3 highlights |
 | `POST /api/matches/:id/ask` | anyone | `{ question }` gives `{ answer }` |
 | `GET /api/matches/:id/catch-up?since=<seq>` | anyone | What a returning fan missed |
 | `POST /api/matches/:id/alerts`, `.../alerts/off` | anyone | Wicket alerts for one hour. The body is the browser's push subscription |
@@ -82,4 +90,10 @@ Choices where the brief left room:
 - An over's runs include extras.
 - Replay covers the current game and the one before it (up to about 20 minutes). If a client asks for older balls, the reply says `truncated: true`.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for how it works and [AI_USAGE.md](AI_USAGE.md) for how AI was used to build it.
+## AI usage log
+
+Claude (Opus 5.6) wrote the code, tests and documents, working from Mohan's goals, decisions and testing on real phones. [AI_USAGE.md](AI_USAGE.md) lists what was done each day, how it was checked, and what AI does inside the app.
+
+## How it works
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the diagram, the data model, security and trade-offs.
