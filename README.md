@@ -63,7 +63,7 @@ All bodies are JSON. Errors look like `{ "error": { "code": "OVER_LOCKED", "mess
 | Endpoint | Who | Notes |
 | --- | --- | --- |
 | `GET /api/health` | anyone | `{ "status": "ok" }` |
-| `GET /api/ai` | anyone | How many AI requests worked, were refused or were too slow since the server started. Counts only |
+| `GET /api/ai` | anyone | How many AI requests worked, were refused or were too slow since the server started, and the last commentary lines that failed the fact check |
 | `POST /api/auth/signup`, `POST /api/auth/login` | anyone | Returns `token` and `user`. Send the token as `Authorization: Bearer <token>` |
 | `GET /api/matches`, `GET /api/matches/:id` | anyone | The second includes the full scorecard |
 | `GET /api/matches/:id/balls?since=<seq>` | anyone | Every ball after `since`, oldest first |

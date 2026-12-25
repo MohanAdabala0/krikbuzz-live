@@ -56,8 +56,16 @@ export class Ai {
 
   get enabled(): boolean { return this.providers.length > 0; }
 
+  /** The last few commentary lines that failed the fact check, so anyone can see what it catches. */
+  private readonly thrownAway: { line: string; what: string; wrong: string }[] = [];
+
+  showThrownAway(example: { line: string; what: string; wrong: string }): void {
+    this.thrownAway.push(example);
+    if (this.thrownAway.length > 12) this.thrownAway.shift();
+  }
+
   report() {
-    return { model: this.providers[0]?.model ?? null, sinceStart: this.outcomes };
+    return { model: this.providers[0]?.model ?? null, sinceStart: this.outcomes, thrownAway: this.thrownAway };
   }
 
   count(purpose: Purpose, outcome: string): void {

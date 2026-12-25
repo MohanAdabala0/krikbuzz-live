@@ -71,6 +71,8 @@ const factsFor = (b: BallEvent, notes: readonly string[]) => ({
  */
 export class Commentator {
   private lines: Promise<Map<number, string>> | null = null;
+  /** Lines that failed the check, held back until their ball is bowled so they give nothing away. */
+  private readonly failed = new Map<number, { line: string; what: string; wrong: string }>();
   private notes: Promise<Notes> = Promise.resolve(new Map());
 
   constructor(
@@ -145,7 +147,7 @@ export class Commentator {
       if (!problem) good.set(seq, line);
       else {
         this.ai.count('commentary', `line thrown away, wrong ${problem}`);
-        this.log.info({ problem, line, what: ball && describeBall(ball) }, 'AI line thrown away');
+        if (ball) this.failed.set(seq, { line, what: describeBall(ball), wrong: problem });
       }
     }
     return good;
@@ -156,6 +158,9 @@ export class Commentator {
       `INSERT INTO commentary (match_id, seq, text, source) VALUES ($1, $2, $3, $4)
        ON CONFLICT (match_id, seq) DO UPDATE SET text = excluded.text, source = excluded.source
        WHERE commentary.source = 'auto'`, [ball.matchId, ball.seq, text, source]);
+    const failed = this.failed.get(ball.seq);
+    if (failed) this.ai.showThrownAway(failed);
+    this.failed.delete(ball.seq);
     const event: CommentaryEvent = { type: 'commentary', matchId: ball.matchId, seq: ball.seq, text, source };
     this.bus.publish({ kind: 'event', event });
   }
