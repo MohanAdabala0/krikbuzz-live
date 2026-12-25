@@ -108,7 +108,7 @@ With `REDIS_URL` set, any number of servers can run. A Postgres advisory lock ch
 ## Looking after it
 
 - `/api/health` says the server is on. `/api/status` says the match is moving, and answers 503 if no ball came for 30 seconds. `.github/workflows/watch.yml` checks it twice an hour.
-- The match writes about 19 MB a day. `KEEP_GAMES` deletes the ball by ball record of older games. It is off unless set, because deleting is for the owner to decide.
+- The match writes about 15 MB a day. `KEEP_GAMES` deletes the ball by ball record of older games. It is off unless set, because deleting is for the owner to decide.
 - Every push runs the tests, GitHub's CodeQL security scan, and a check of our packages for known holes.
 
 ## What breaks first at 100,000 fans
