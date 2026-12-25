@@ -28,6 +28,12 @@ describe('contract', () => {
     expect(all.map((b) => b.seq)).toEqual(range(1, all.at(-1)!.seq));
     expect((await storedAfter(15))[0]!.seq).toBe(16);
   });
+  it('is certain of the winner only when the match is over', async () => {
+    await until(async () => (await storedAfter(0)).some((b) => b.game === 2));
+    const balls = (await storedAfter(0)).filter((b) => b.game === 1);
+    const certain = balls.filter((b) => b.winChance === 0 || b.winChance === 1);
+    expect(certain.every((b) => b === balls.at(-1))).toBe(true);
+  });
   it('refuses bad input clearly', async () => {
     expect((await call(server, 'GET', '/api/matches/demo/balls?since=abc')).status).toBe(400);
     expect((await call(server, 'GET', '/api/matches/demo/balls?since=-1')).status).toBe(400);

@@ -1,6 +1,7 @@
 import { partnerships } from '../../../shared/cricket/context.js';
 import { formatOvers, MAX_LEGAL_BALLS, requiredRate, runRate } from '../../../shared/cricket/engine.js';
 import { currentInnings, type GameState } from '../../../shared/cricket/game.js';
+import { sameStage } from '../../../shared/cricket/story.js';
 import type { Connection, MatchStore } from '../useMatch.js';
 import { BallMark } from './BallMark.js';
 import { WinMeter } from './WinMeter.js';
@@ -23,6 +24,7 @@ export function Scoreboard({ match, game }: { match: MatchStore; game: GameState
   const lastPair = partnerships(match.balls.filter((b) => b.innings === last.innings)).at(-1)!;
   // After a wicket the new pair starts from nothing. After the last one there is no new pair.
   const pair = lastPair.unbroken || s.complete ? lastPair : { runs: 0, balls: 0 };
+  const then = sameStage(match.balls);
   const thisOver = match.balls.filter((b) => b.innings === last.innings && b.over === last.over);
   const moment = last.wicket ? 'wicket' : last.batRuns === 6 ? 'six' : last.batRuns === 4 ? 'four' : null;
   const ballsLeft = MAX_LEGAL_BALLS - s.legalBalls;
@@ -43,6 +45,12 @@ export function Scoreboard({ match, game }: { match: MatchStore; game: GameState
           : s.complete ? 'Innings complete'
             : <>Need <b>{s.target - s.runs}</b> from <b>{ballsLeft}</b> balls, at <b>{need?.toFixed(2)}</b> an over</>}
       </p>
+      {then && (
+        <p className="chase then">
+          {then.ahead === 0 ? 'Level with' : <><b>{Math.abs(then.ahead)}</b> {then.ahead > 0 ? 'ahead of' : 'behind'}</>}
+          {' '}{then.team} at this stage (<b>{then.runs}/{then.wickets}</b>)
+        </p>
+      )}
       <WinMeter ball={last} />
       <dl className="crease">
         <div><dt>{striker.name} <abbr title="on strike">*</abbr></dt><dd>{striker.runs} <span>({striker.balls})</span></dd></div>

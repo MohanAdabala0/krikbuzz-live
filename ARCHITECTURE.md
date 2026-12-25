@@ -54,6 +54,7 @@ If Redis stops completely, a server that has heard nothing for five seconds read
 - **Commentary and summaries:** AI does write these, so code checks them. Every number and player must appear in the facts, and a commentary line may not claim a six, four or wicket that did not happen. A failing text is replaced by a template.
 - **Match context in commentary:** `shared/cricket/context.ts` works out up to three true sentences for each ball from the saved balls of that innings, such as "It ends a partnership of 28 off 26 balls". AI rewords one or two. Each part of a line may contain only that ball's numbers and the numbers of one of those sentences, never a mix of both. The same file works out the partnerships on the scorecard, so the two can never disagree.
 - **Limits of the check:** it proves that a number is in the facts, not that the sentence uses it correctly. That is why answers to questions use the stricter method.
+- **Key moments and player of the match:** no AI. `shared/cricket/story.ts` takes the win chance before and after each ball. The biggest changes are the key moments. Each change is added to the batter and taken from the bowler, or the other way round, and the highest total on the winning team is the player of the match. The win chance does not know how good each player is, so this measures what happened, not talent.
 
 ## Data model
 

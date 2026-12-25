@@ -180,8 +180,19 @@ tbody small { display: block; color: var(--quiet); font-size: .8125rem; font-wei
 td:last-child, thead th:last-child { padding-right: 0; }
 .switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .switch [aria-pressed='true'] { border-color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ink); }
+.chase.then { margin-top: 2px; font-size: .9375rem; }
+.story { margin-bottom: 24px; }
+.story h3 { font: 600 1.25rem/1.4 var(--numerals); }
+.story .note { color: var(--quiet); font-size: .875rem; }
+.story li { display: grid; grid-template-columns: 44px 1fr; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.story small { display: block; color: var(--quiet); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.story small b { color: var(--ink); }
+.story .when small { font-size: .75rem; }
+.story .best { padding: 10px 0; }
+.story .best > b { display: block; font: 600 1.375rem/1.2 var(--numerals); }
 .fow h3 { font: 600 1.25rem/1.4 var(--numerals); }
 .fow li { padding: 4px 0; }
+.fow { margin-bottom: 24px; }
 .pairs { margin-bottom: 24px; }
 .pairs h3 { font: 600 1.25rem/1.4 var(--numerals); }
 .pairs .note { color: var(--quiet); font-size: .875rem; }

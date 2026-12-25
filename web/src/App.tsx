@@ -14,6 +14,7 @@ import { runsRange } from './components/MyPicks.js';
 import { Predict } from './components/Predict.js';
 import { ProfileButton, ProfileDialog } from './components/Profile.js';
 import { inviteCode, Ranks } from './components/Ranks.js';
+import { LastMatch, Story } from './components/Story.js';
 import { Scoreboard } from './components/Scoreboard.js';
 import { Scorecard } from './components/Scorecard.js';
 import { Tabs } from './components/Tabs.js';
@@ -147,7 +148,8 @@ export function App() {
 
   const panels = {
     live: <Feed match={match} onExplain={() => setGlossary(true)} />,
-    card: <><MatchGraph balls={match.balls} /><Scorecard game={game} balls={match.balls} /></>,
+    card: <><MatchGraph balls={match.balls} /><Story balls={match.balls} complete={game.second?.complete ?? false} />
+      <Scorecard game={game} balls={match.balls} /><LastMatch match={match} /></>,
     chat: <Chat messages={match.chat} userId={session?.user.id} requireLogin={requireLogin} />,
     ranks: <Ranks key={picksAsked} rows={match.leaderboard} mine={mine} game={match.balls.at(-1)!.game} startOnPicks={picksAsked > 0}
       session={session} requireLogin={requireLogin} />,

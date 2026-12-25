@@ -1,7 +1,8 @@
 import { type PointerEvent, useState } from 'react';
 import type { BallEvent } from '../../../shared/events.js';
 import { MAX_LEGAL_BALLS } from '../../../shared/cricket/engine.js';
-import { firstTeamChance, percent } from './WinMeter.js';
+import { firstTeamChance } from '../../../shared/cricket/story.js';
+import { percent } from './WinMeter.js';
 
 const W = 380;
 const H = 190;

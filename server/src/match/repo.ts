@@ -69,6 +69,11 @@ export function rowToEvent(r: BallRow & Partial<StoredBall>, game: GameRow): Bal
     : [game.second_batting, game.first_batting];
   const ballsLeft = MAX_LEGAL_BALLS - r.legal_after;
   const chasing = r.target !== null && r.runs_after < r.target && r.wickets_after < 10 && ballsLeft > 0;
+  // Only a finished match is certain, so rounding must never say 0 or 1 before that.
+  const open = r.target === null || chasing;
+  const chance = Math.round(winChance({
+    legalBalls: r.legal_after, wickets: r.wickets_after, runs: r.runs_after, target: r.target,
+  }) * 1_000) / 1_000;
   return {
     type: 'ball', matchId: r.match_id, seq: r.seq, game: game.number, innings: r.innings,
     battingTeam: teamByShort(batting).name, bowlingTeam: teamByShort(bowling).name,
@@ -88,9 +93,7 @@ export function rowToEvent(r: BallRow & Partial<StoredBall>, game: GameRow): Bal
       target: r.target,
       requiredRate: chasing ? runRate(r.target! - r.runs_after, ballsLeft) : null,
     },
-    winChance: Math.round(winChance({
-      legalBalls: r.legal_after, wickets: r.wickets_after, runs: r.runs_after, target: r.target,
-    }) * 1_000) / 1_000,
+    winChance: open ? Math.min(0.999, Math.max(0.001, chance)) : chance,
     at: r.bowled_at.toISOString(),
     commentary: r.commentary_text && r.commentary_source
       ? { text: r.commentary_text, source: r.commentary_source } : null,

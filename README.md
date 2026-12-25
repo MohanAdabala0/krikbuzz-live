@@ -53,6 +53,8 @@ These logins are public on purpose, and protect nothing private. The admin's onl
 | Bonus | Voice "Ask the match" | Done, in browsers with speech recognition. The words appear as you speak, and you can correct them before sending |
 | Extra | Win-chance meter and match graphs | Done. Worked out from the score, not by AI |
 | Extra | Partnerships in the scorecard | Done |
+| Extra | Key moments and player of the match | Done. The balls that moved the win chance most, and the player who added most to it. Maths, not AI |
+| Extra | Chase comparison | Done. How the first team stood after the same number of balls |
 | Extra | "While you were away" summary | Done |
 | Extra | Private friends leagues with a join code | Done |
 

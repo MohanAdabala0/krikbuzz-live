@@ -18,6 +18,8 @@ export interface MatchStore {
   nextOver: NextOver | null;
   lastOver: OverEndEvent | null;
   previousResult: string | null;
+  /** The balls of the game before, if this fan watched its end. */
+  lastMatch: BallEvent[];
   leaderboard: LeaderboardRow[];
   chat: ChatMessage[];
   summaries: Summary[];
@@ -35,7 +37,7 @@ const initial: MatchStore = {
   // A returning fan sees the last known score at once, even with no network.
   phase: saved?.balls.length ? 'ready' : 'loading',
   connection: 'connecting', title: saved?.title ?? '', balls: saved?.balls ?? [],
-  online: 0, nextOver: null, lastOver: null, previousResult: null, leaderboard: [], chat: [], summaries: [],
+  online: 0, nextOver: null, lastOver: null, previousResult: null, lastMatch: [], leaderboard: [], chat: [], summaries: [],
 };
 
 const addChat = (chat: ChatMessage[], message: ChatMessage) =>
@@ -68,6 +70,7 @@ function receive(state: MatchStore, m: MatchEvent | PresenceEvent): MatchStore {
       return {
         ...state,
         balls: sameGame ? [...state.balls, m] : [m],
+        lastMatch: sameGame ? state.lastMatch : state.balls,
         nextOver: nextOverGiven(state.nextOver, m, !sameGame),
       };
     }

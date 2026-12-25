@@ -3,6 +3,7 @@ import {
   BALLS_PER_OVER, formatOvers, MAX_LEGAL_BALLS, MAX_WICKETS, requiredRate, runRate,
 } from '../../../shared/cricket/engine.js';
 import { partnerships } from '../../../shared/cricket/context.js';
+import { figures, keyMoments, playerOfTheMatch, sameStage } from '../../../shared/cricket/story.js';
 import type { InningsState } from '../../../shared/cricket/types.js';
 import { currentInnings, type GameState } from '../../../shared/cricket/game.js';
 import type { BallEvent } from '../../../shared/events.js';
@@ -142,6 +143,33 @@ export const LOOKUPS = {
       const best = stands.reduce((a, b) => (b.runs > a.runs ? b : a));
       return best === last ? `${say(last)}, the biggest partnership of the innings.`
         : `${say(last)}. The biggest partnership of the innings: ${say(best)}.`;
+    },
+  },
+  key_moments: {
+    about: 'the key moments, turning points or biggest balls of the match',
+    answer: (m) => {
+      const moments = keyMoments(m.balls);
+      if (moments.length === 0) return 'No single ball has swung this match yet.';
+      return `The balls that moved the win chance most: ${list(moments.map(({ ball, team, before, after }) =>
+        `${ball.wicket ? `the wicket of ${ball.wicket.player}` : `${plural(ball.runs, 'run')} off ${ball.bowler}`} at ${ball.score.overs} overs (${team} ${Math.round(before * 100)}% to ${Math.round(after * 100)}%)`))}.`;
+    },
+  },
+  best_player: {
+    about: 'the player of the match, or the player with the biggest impact. Not the top scorer or best bowler',
+    answer: (m) => {
+      const best = playerOfTheMatch(m.balls);
+      if (!best || best.added < 0.01) return 'Nobody has made a big impact yet in this match.';
+      const did = figures(m.balls, best.name);
+      return `${best.name} (${best.team}) has made the biggest impact so far${did ? `, with ${did}` : ''}, adding ${Math.round(best.added * 100)}% to the team's win chance.`;
+    },
+  },
+  same_stage: {
+    about: 'in a chase, how it compares with the other team at the same stage of their innings',
+    answer: (m) => {
+      const then = sameStage(m.balls);
+      if (!then) return `The chase has not started yet. ${scoreLine(currentInnings(m.state))}.`;
+      const s = currentInnings(m.state);
+      return `${then.team} were ${then.runs}/${then.wickets} at the same stage. ${scoreLine(s)}${then.ahead === 0 ? ', exactly level' : `, ${plural(Math.abs(then.ahead), 'run')} ${then.ahead > 0 ? 'ahead' : 'behind'}`}.`;
     },
   },
   boundaries: {
