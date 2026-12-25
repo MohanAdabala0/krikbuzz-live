@@ -25,6 +25,7 @@ describe('checks on AI text', () => {
     ['a six that was a four', 'That has gone all the way for six!'],
     ['a wicket that did not fall', 'Velkar is caught in the deep!'],
     ['a player who was not involved', 'Kolte finds the fence with ease!'],
+    ['a crowd we know nothing about', 'Four! The crowd is on its feet.'],
     ['markup', 'Four <b>runs</b> to Velkar'],
   ])('rejects %s', (_why, line) => expect(problemWithLine(line, four)).not.toBeNull());
   it('allows a fact about the match only when the line says which one it used', () => {

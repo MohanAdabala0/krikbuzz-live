@@ -11,6 +11,7 @@ This project was built with AI help, as the contest allows. This file says plain
 | 25 Dec 2026 | Claude (Opus 5.6) | Fixed what Mohan found while testing on a phone: Log in opened the sign-up form, prediction results vanished in a moment, voice questions were sent before they could be checked, and allowing alerts was unclear. Added a match summary to Ask, a list of past picks, and a new colour scheme. A test that failed now and then led to a real bug: some AI requests were dropped unsent, because the time allowed for them was not a whole number of milliseconds | 165 automatic tests, and a browser walk through each changed screen in light and dark with accessibility checks |
 | 25 Dec 2026 | Claude (Opus 5.6) | Second round of Mohan's phone feedback: a header that stays in place, a profile with points and a proper goodbye on logging out, picks kept while a fan signs up, a clear button for questions, and no wicket alert while the match is on screen | 165 automatic tests, and a browser walk in light and dark with accessibility checks, including alerts with the page open and closed |
 | 25 Dec 2026 | Claude (Opus 5.6) | Checked the submission: searched the whole history for secrets, ran a fresh copy from the README, fixed `npm start` not reading `.env`, and brought the documents up to date | A fresh clone, every endpoint on the live site, and the 50-fan test |
+| 25 Dec 2026 | Claude (Opus 5.6) | Added two things a friend of Mohan's asked for after trying the app: commentary that tells the story of the match, and a partnerships section in the scorecard. Code works out the facts and AI only rewords them | 176 automatic tests, one of which adds up the partnerships of 200 simulated innings and compares them with the scorecard, plus a read through live AI lines |
 
 Mohan set the goals and priorities: a stack without limits, security throughout, low running cost, and honest use of psychology in the design.
 
@@ -18,7 +19,7 @@ Mohan set the goals and priorities: a stack without limits, security throughout,
 
 | Use | What AI may do | Without AI |
 | --- | --- | --- |
-| Commentary | Write a line from the ball's data, which code then checks | Template line |
+| Commentary | Write a line from the ball's data and one fact about the match that code worked out. Code then checks the line | Template line |
 | Ask the match | Choose a lookup. It never writes the answer | Keyword matching |
 | Chat moderation | Say allowed or not allowed | Word list plus stricter rules |
 | Innings summary | Write a summary, which code then checks | Template summary |

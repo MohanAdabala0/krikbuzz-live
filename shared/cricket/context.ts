@@ -124,7 +124,7 @@ export function matchNotes(innings: readonly BallEvent[], most = 3): string[] {
   const thisOver = innings.filter((x) => x.over === b.over).reduce((n, x) => n + x.runs, 0);
   if (thisOver >= 12 && b.runs > 0) big.push(`${thisOver} runs have come from this over.`);
 
-  // Always true but less special, so each ball leads with a different one.
+  // Always true but less special. Each ball gets just one, in turn, so the commentary does not repeat itself.
   const steady: string[] = [];
   if (!over) {
     if (need !== null) steady.push(`${b.battingTeam} need ${need} from ${some(left, 'ball')}.`);
@@ -139,6 +139,5 @@ export function matchNotes(innings: readonly BallEvent[], most = 3): string[] {
     const quiet = streak(innings, (x) => !isBoundary(x));
     if (quiet >= 15) steady.push(`There has been no boundary for ${quiet} balls.`);
   }
-  const turn = steady.length ? b.seq % steady.length : 0;
-  return [...big, ...steady.slice(turn), ...steady.slice(0, turn)].slice(0, most);
+  return [...big, ...steady.slice(b.seq % (steady.length || 1)).slice(0, 1)].slice(0, most);
 }
