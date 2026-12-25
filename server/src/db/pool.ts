@@ -8,12 +8,17 @@ export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
 
 export function createPool(connectionString: string, max = 10): Db {
-  return new pg.Pool({
+  const pool = new pg.Pool({
     connectionString, max, statement_timeout: 5_000, connectionTimeoutMillis: 5_000,
     // Postgres enforces statement_timeout, which is no help if Postgres itself has vanished.
     // This one is our own clock, so nothing here can wait forever.
     query_timeout: 8_000, keepAlive: true,
   });
+  // Node stops the whole program when an error event has no listener. The pool listens only while a
+  // connection is idle, so without this, losing one between two queries would crash the server.
+  // Nothing is hidden: the next query on that connection fails, and the pool throws it away.
+  pool.on('connect', (client) => client.on('error', () => {}));
+  return pool;
 }
 
 /** Runs `work` so that either every change in it is saved, or none is. */

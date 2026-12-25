@@ -17,7 +17,18 @@ it('says that the match is moving', async () => {
   expect(body.databaseMb).toBeGreaterThan(0);
 });
 
+it('survives losing a database connection between two queries', async () => {
+  const client = await server.db.connect();
+  const { rows } = await client.query('SELECT pg_backend_pid() AS pid');
+  await server.db.query('SELECT pg_terminate_backend($1)', [rows[0].pid]);
+  await new Promise((r) => setTimeout(r, 100));
+  await expect(client.query('SELECT 1')).rejects.toThrow();
+  client.release();
+  expect((await call(server, 'GET', '/api/health')).status).toBe(200);
+});
+
 it('says so when the match has stopped, although the server is healthy', async () => {
+  await server.close();
   await resetDatabase();
   const idle = await startServer({}, { runDemo: false });
   expect(await call(idle, 'GET', '/api/health')).toEqual({ status: 200, body: { status: 'ok' } });
@@ -28,7 +39,6 @@ it('says so when the match has stopped, although the server is healthy', async (
 });
 
 it('deletes only the balls of old games, and old chat', async () => {
-  await server.close().catch(() => {});
   await resetDatabase();
   server = await startServer({ BALL_INTERVAL_MS: '10' });
   const { db } = server;
