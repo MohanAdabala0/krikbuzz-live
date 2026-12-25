@@ -31,12 +31,12 @@ export function playersAreGrounded(text: string, allowed: readonly string[]): bo
 const MATCH_TALK = /\b(no|without an?|since the last) (wickets?|boundar(y|ies))\b|\bwickets? (in hand|left)\b/gi;
 
 /**
- * Why a commentary line cannot be used, or null if everything it says is true.
+ * Why part of a commentary line cannot be used, or null if everything it says is true.
  * `note` is the one sentence about the match that the line may draw on.
  */
 export function problemWithLine(
   line: string, ball: BallEvent, note = '',
-): 'form' | 'event' | 'number' | 'player' | null {
+): 'event' | 'number' | 'player' | null {
   const rope = [ball.batRuns, ball.extras.byes, ball.extras.legByes];
   const claims: [RegExp, boolean][] = [
     [/\b(wicket|dismissed|departs|bowled him|caught|stumped|lbw|run out|gone|walks back)\b/i, ball.wicket !== null],
@@ -54,15 +54,21 @@ export function problemWithLine(
     needed: ball.score.target === null ? null : ball.score.target - ball.score.runs, note };
   const names = [ball.batter, ball.bowler, ball.nonStriker, ball.wicket?.player, ball.wicket?.fielder,
     ...ALL_PLAYERS.filter((p) => note.includes(p))].filter((n) => typeof n === 'string');
-  if (line.length < 8 || line.length > 260 || /[\n<>]/.test(line)) return 'form';
   const aboutThisBall = line.replace(MATCH_TALK, '');
   if (claims.some(([words, isTrue]) => !isTrue && words.test(aboutThisBall))) return 'event';
   if (!numbersAreGrounded(line, facts)) return 'number';
   return playersAreGrounded(line, names) ? null : 'player';
 }
 
-/** A line may draw on any one note, but not mix the numbers of two. */
+/**
+ * Each part of a line, between full stops or commas, may draw on one note.
+ * So a line can use two facts, but never mix the numbers of both in one claim.
+ */
 export function problemWithNotes(line: string, ball: BallEvent, notes: readonly string[]) {
-  const problems = ['', ...notes].map((note) => problemWithLine(line, ball, note));
-  return problems.includes(null) ? null : problems.at(-1)!;
+  if (line.length < 8 || line.length > 260 || /[\n<>]/.test(line)) return 'form';
+  for (const part of line.split(/[.,;!?]+(?:\s|$)/)) {
+    const problems = ['', ...notes].map((note) => problemWithLine(part, ball, note));
+    if (!problems.includes(null)) return problems.at(-1)!;
+  }
+  return null;
 }

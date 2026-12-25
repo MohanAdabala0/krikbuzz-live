@@ -18,7 +18,7 @@ describe('checks on AI text', () => {
   it.each([
     'Velkar leans in and finds the boundary off Qadri!',
     'Four! The Comets race to 12.',
-  ])('accepts: %s', (line) => expect(problemWithLine(line, four)).toBeNull());
+  ])('accepts: %s', (line) => expect(problemWithNotes(line, four, [])).toBeNull());
   it.each([
     ['an invented number', 'Four more, and that is his 50th run tonight!'],
     ['an invented number in words', 'Four, his seven thousandth of the season!'],
@@ -28,14 +28,15 @@ describe('checks on AI text', () => {
     ['a shot direction we never recorded', 'Four! Velkar drives it through mid-wicket.'],
     ['a crowd we know nothing about', 'Four! The crowd is on its feet.'],
     ['markup', 'Four <b>runs</b> to Velkar'],
-  ])('rejects %s', (_why, line) => expect(problemWithLine(line, four)).not.toBeNull());
-  it('allows one fact about the match, and never a mix of two', () => {
+  ])('rejects %s', (_why, line) => expect(problemWithNotes(line, four, [])).not.toBeNull());
+  it('allows facts about the match, but never two mixed into one claim', () => {
     const drought = 'It is the first boundary in 14 balls.';
     const line = 'Velkar finds the fence at last, the first boundary in 14 balls!';
     expect(problemWithLine(line, four, drought)).toBeNull();
     expect(problemWithLine(line, four)).toBe('number');
     const batter = 'Arjun Velkar has 31 off 19 balls.';
     expect(problemWithNotes(line, four, [batter, drought])).toBeNull();
+    expect(problemWithNotes(`${line} He has 31 off 19 balls.`, four, [batter, drought])).toBeNull();
     expect(problemWithNotes('Four! His 31 off 19 balls includes the first boundary in 14.', four, [batter, drought])).toBe('number');
     expect(problemWithLine('Four! And that will win the match by 12 runs.', four, drought)).toBe('event');
   });

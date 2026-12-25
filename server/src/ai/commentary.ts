@@ -19,10 +19,10 @@ Rules:
 - 10 to 20 words for a quiet ball, up to 35 for a wicket, a boundary or a milestone. Plain English.
 - Vivid, warm and varied, like an expert on the radio. Do not start two lines the same way, and do not repeat a phrase such as "disaster" or "keeps the scoreboard ticking".
 - Mention "situation" in at most two lines.
-- Say what happened on the ball, then what it means for the match. For that, reword at most ONE note. Never mix two notes. A quiet ball can do without.
+- Say what happened on the ball, then what it means for the match. For that, reword one note, or two in separate sentences. A quiet ball can do without.
 - Always use a note on a wicket, a four or a six if there is one. Never use the same kind of note on two balls running.
 - Use only facts in that ball's own data. Never add up or work out a number yourself. Never invent a name, a shot direction, a record, a time of day, a home side or crowd detail.
-- Write every number in digits, and only numbers from "what", "scoreAfter" or the note you chose.
+- Write every number in digits, and only numbers from "what", "scoreAfter" or a note you used.
 - Never mention or hint at any other ball in the list. Never contradict "what" or "situation".`;
 
 const linesSchema = z.object({ lines: z.array(z.object({ seq: z.number(), text: z.string() })) });
@@ -141,7 +141,8 @@ export class Commentator {
     const good = new Map<number, string>();
     for (const { seq, text } of result?.lines ?? []) {
       const ball = bySeq.get(seq);
-      const line = text.trim();
+      // AI sometimes copies the ball's number into the words.
+      const line = text.replace(/^\s*\d+\s*[:.-]\s+/, '').trim();
       // A line that claims something the data does not say is thrown away.
       const problem = ball ? problemWithNotes(line, ball, notes.get(seq) ?? []) : 'ball';
       if (!problem) good.set(seq, line);
