@@ -1,3 +1,4 @@
+import { partnerships } from '../../../shared/cricket/context.js';
 import { formatOvers, MAX_LEGAL_BALLS, requiredRate, runRate } from '../../../shared/cricket/engine.js';
 import { currentInnings, type GameState } from '../../../shared/cricket/game.js';
 import type { Connection, MatchStore } from '../useMatch.js';
@@ -19,6 +20,9 @@ export function Scoreboard({ match, game }: { match: MatchStore; game: GameState
   const partner = s.batters[s.nonStriker]!;
   const bowler = s.bowlers.find((b) => b.name === last.bowler)!;
   const need = requiredRate(s);
+  const lastPair = partnerships(match.balls.filter((b) => b.innings === last.innings)).at(-1)!;
+  // After a wicket the new pair starts from nothing. After the last one there is no new pair.
+  const pair = lastPair.unbroken || s.complete ? lastPair : { runs: 0, balls: 0 };
   const thisOver = match.balls.filter((b) => b.innings === last.innings && b.over === last.over);
   const moment = last.wicket ? 'wicket' : last.batRuns === 6 ? 'six' : last.batRuns === 4 ? 'four' : null;
   const ballsLeft = MAX_LEGAL_BALLS - s.legalBalls;
@@ -43,6 +47,7 @@ export function Scoreboard({ match, game }: { match: MatchStore; game: GameState
       <dl className="crease">
         <div><dt>{striker.name} <abbr title="on strike">*</abbr></dt><dd>{striker.runs} <span>({striker.balls})</span></dd></div>
         <div><dt>{partner.name}</dt><dd>{partner.runs} <span>({partner.balls})</span></dd></div>
+        <div className="pair"><dt>Partnership</dt><dd>{pair.runs} <span>({pair.balls})</span></dd></div>
         <div><dt>{bowler.name}</dt><dd>{bowler.wickets}-{bowler.runs} <span>({formatOvers(bowler.legalBalls)})</span></dd></div>
       </dl>
       <div className="this-over">

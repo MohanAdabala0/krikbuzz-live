@@ -2,6 +2,7 @@ import { winChance } from '../../../shared/cricket/winChance.js';
 import {
   BALLS_PER_OVER, formatOvers, MAX_LEGAL_BALLS, MAX_WICKETS, requiredRate, runRate,
 } from '../../../shared/cricket/engine.js';
+import { partnerships } from '../../../shared/cricket/context.js';
 import type { InningsState } from '../../../shared/cricket/types.js';
 import { currentInnings, type GameState } from '../../../shared/cricket/game.js';
 import type { BallEvent } from '../../../shared/events.js';
@@ -127,6 +128,20 @@ export const LOOKUPS = {
       const [a, b] = [s.batters[s.striker]!, s.batters[s.nonStriker]!];
       const bowling = s.bowler ?? s.previousBowler;
       return `${a.name} (${a.runs} off ${a.balls}) is on strike, with ${b.name} (${b.runs} off ${b.balls}).${bowling ? ` ${s.bowler ? `${bowling} is bowling` : `${bowling} bowled the last over`}.` : ''}`;
+    },
+  },
+  partnership: {
+    about: 'the current partnership or stand, or the biggest partnership',
+    answer: (m) => {
+      const s = currentInnings(m.state);
+      const stands = partnerships(m.balls.filter((b) => b.innings === s.number));
+      if (stands.length === 0) return `${s.batting.name} have not faced a ball yet in this innings.`;
+      const say = (p: (typeof stands)[number]) =>
+        `${p.batters[0].name} and ${p.batters[1].name} ${p.unbroken && !s.complete ? 'have added' : 'added'} ${plural(p.runs, 'run')} off ${plural(p.balls, 'ball')}`;
+      const last = stands.at(-1)!;
+      const best = stands.reduce((a, b) => (b.runs > a.runs ? b : a));
+      return best === last ? `${say(last)}, the biggest partnership of the innings.`
+        : `${say(last)}. The biggest partnership of the innings: ${say(best)}.`;
     },
   },
   boundaries: {

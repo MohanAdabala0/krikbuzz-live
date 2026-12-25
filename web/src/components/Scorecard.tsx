@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import type { GameState } from '../../../shared/cricket/game.js';
 import { inningsView } from '../../../shared/cricket/scorecard.js';
+import type { BallEvent } from '../../../shared/events.js';
+import { Partnerships } from './Partnerships.js';
 
-export function Scorecard({ game }: { game: GameState }) {
+export function Scorecard({ game, balls }: { game: GameState; balls: readonly BallEvent[] }) {
   const [chosen, setChosen] = useState<1 | 2 | null>(null);
   const showing = game.second && chosen !== 1 ? game.second : game.first;
   const v = inningsView(showing);
@@ -45,6 +47,7 @@ export function Scorecard({ game }: { game: GameState }) {
           ))}
         </tbody>
       </table>
+      <Partnerships balls={balls.filter((b) => b.innings === v.innings)} playing={!v.complete} />
       {v.fallOfWickets.length > 0 && (
         <section className="fow">
           <h3>Fall of wickets</h3>

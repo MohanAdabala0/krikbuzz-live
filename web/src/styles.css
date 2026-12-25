@@ -100,7 +100,7 @@ ol, ul { list-style: none; padding: 0; }
 .chase b { color: var(--board-ink); font-weight: 600; }
 .crease { margin-top: 12px; border-top: 1px solid var(--board-line); }
 .crease div { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--board-line); }
-.crease div:last-child { color: var(--board-quiet); }
+.crease .pair, .crease div:last-child { color: var(--board-quiet); }
 .crease abbr { color: var(--marigold); }
 .crease dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .crease dd span { font-weight: 400; color: var(--board-quiet); }
@@ -182,6 +182,20 @@ td:last-child, thead th:last-child { padding-right: 0; }
 .switch [aria-pressed='true'] { border-color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ink); }
 .fow h3 { font: 600 1.25rem/1.4 var(--numerals); }
 .fow li { padding: 4px 0; }
+.pairs { margin-bottom: 24px; }
+.pairs h3 { font: 600 1.25rem/1.4 var(--numerals); }
+.pairs .note { color: var(--quiet); font-size: .875rem; }
+.pairs li { padding: 10px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.pairs .sum, .pairs .batters { display: flex; justify-content: space-between; gap: 12px; }
+.pairs .batters { font-size: .875rem; }
+.pairs .batters > :last-child { text-align: right; }
+.pairs .batters span span, .pairs .sum span span, .pairs .extras { color: var(--quiet); }
+.pair-bar { --batting: var(--team-a); display: flex; gap: 2px; height: 10px; margin: 6px 0; min-width: 3px; }
+.innings-2 .pair-bar { --batting: var(--team-b); }
+.pair-bar i { flex-basis: 0; border-radius: 3px; }
+.pair-bar .one { background: var(--batting); }
+.pair-bar .two { background: color-mix(in srgb, var(--batting) 50%, #fff); }
+.pair-bar .rest { border: 1px solid var(--quiet); }
 .ranks th, .ranks td:first-child { text-align: left; }
 .ranks thead th:nth-child(n+3) { text-align: right; }
 .ranks .mine > * { background: color-mix(in srgb, var(--marigold) 22%, transparent); }

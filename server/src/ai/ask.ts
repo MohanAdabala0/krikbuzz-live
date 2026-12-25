@@ -33,6 +33,7 @@ const KEYWORDS: [RegExp, LookupName | null][] = [
   [/\b(last|recent|latest) wicket|got out|last to go\b/i, 'last_wicket'],
   [/\b(last|previous) over\b/i, 'last_over'],
   [/\bsummar|\brecap|\boverview|what('s| is| has)? happen/i, 'summary'],
+  [/\bpartnerships?|\bstand\b/i, 'partnership'],
   [/\bfirst innings|batting first\b/i, 'first_innings'],
   [/\b(top|highest|leading|best|most) (run|runs|score|scorer|batter|batsman|batsmen)\b/i, 'top_scorer'],
   [/\b(top|leading|best|most) (wickets?|wicket[- ]taker|bowler)\b/i, 'top_wicket_taker'],

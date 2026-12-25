@@ -27,6 +27,19 @@ describe('checks on AI text', () => {
     ['a player who was not involved', 'Kolte finds the fence with ease!'],
     ['markup', 'Four <b>runs</b> to Velkar'],
   ])('rejects %s', (_why, line) => expect(problemWithLine(line, four)).not.toBeNull());
+  it('allows a fact about the match only when the line says which one it used', () => {
+    const drought = 'It is the first boundary in 14 balls.';
+    const line = 'Velkar finds the fence at last, the first boundary in 14 balls!';
+    expect(problemWithLine(line, four, drought)).toBeNull();
+    expect(problemWithLine(line, four)).toBe('number');
+    expect(problemWithLine('Four! And that will win the match by 12 runs.', four, drought)).toBe('event');
+  });
+  it('can talk about boundaries and wickets without claiming one', () => {
+    const single = { ...four, runs: 1, batRuns: 1 };
+    const note = 'There has been no boundary for 15 balls.';
+    expect(problemWithLine('Just a push for 1, and still no boundary for 15 balls.', single, note)).toBeNull();
+    expect(problemWithLine('Velkar finds the boundary, none for 15 balls.', single, note)).toBe('event');
+  });
   it('compares numbers whole, not digit by digit', () => {
     expect(numbersAreGrounded('He made 5', { runs: 45 })).toBe(false);
     expect(numbersAreGrounded('He made forty', { runs: 45 })).toBe(false);
@@ -45,7 +58,8 @@ describe('with AI working', () => {
         return { lines: data.map((b: any, i: number) => ({
           seq: b.seq,
           // Every third line lies, to prove that lies are caught.
-          text: i % 3 === 2 ? `${b.batter} brings up 9999 career runs!` : `${b.bowler} runs in, ${b.batter} on strike.`,
+          note: b.notes.length && 1,
+          text: i % 3 === 2 ? `${b.batter} brings up 9999 career runs!` : `${b.bowler} runs in, ${b.batter} on strike. ${b.notes[0] ?? ''}`,
         })) };
       }
       if (purpose === 'summary') return { summary: `They made ${data.score}.`, highlights: ['A fine innings.', 'Good bowling.', 'Loud crowd.'] };
@@ -67,12 +81,13 @@ describe('with AI working', () => {
       const mine = lines.filter((l) => l.seq === ball.seq);
       expect(mine).toHaveLength(1);
       expect(phone.messages.indexOf(mine[0]!)).toBeGreaterThan(phone.messages.indexOf(ball));
-      if (mine[0]!.source === 'auto') expect(mine[0]!.text).toBe(autoLine(ball));
+      if (mine[0]!.source === 'auto') expect(mine[0]!.text.startsWith(autoLine(ball))).toBe(true);
     }
     const recent = lines.filter((l) => l.seq >= from);
     expect(recent.some((l) => l.source === 'ai')).toBe(true);
     expect(recent.some((l) => l.source === 'auto')).toBe(true);
     expect(JSON.stringify(phone.messages)).not.toContain('9999');
+    expect(recent.some((l) => l.source === 'ai' && / have added \d+ off /.test(l.text))).toBe(true);
     // One request per over, not one per ball.
     expect(ai.calls.filter((c) => c.purpose === 'commentary').length).toBeLessThan(phone.balls.length / 3);
 

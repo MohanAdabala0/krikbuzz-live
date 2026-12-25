@@ -147,7 +147,7 @@ export function App() {
 
   const panels = {
     live: <Feed match={match} onExplain={() => setGlossary(true)} />,
-    card: <><MatchGraph balls={match.balls} /><Scorecard game={game} /></>,
+    card: <><MatchGraph balls={match.balls} /><Scorecard game={game} balls={match.balls} /></>,
     chat: <Chat messages={match.chat} userId={session?.user.id} requireLogin={requireLogin} />,
     ranks: <Ranks key={picksAsked} rows={match.leaderboard} mine={mine} game={match.balls.at(-1)!.game} startOnPicks={picksAsked > 0}
       session={session} requireLogin={requireLogin} />,
