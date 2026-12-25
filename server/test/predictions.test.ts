@@ -69,6 +69,10 @@ describe('predicting, with the match paused in over 3 of innings 1', () => {
     expect(body.leaderboard[0]).not.toHaveProperty('email');
     const mine = await call(server, 'GET', '/api/matches/demo/predictions', undefined, ravi.token);
     expect(mine.body.predictions[0]).toMatchObject({ over: 20, points: null, void: true });
+    expect(mine.body.standing).toEqual(body.leaderboard[1]);
+    const newcomer = await signUp(server, 'nobody');
+    const none = await call(server, 'GET', '/api/matches/demo/predictions', undefined, newcomer.token);
+    expect(none.body).toEqual({ predictions: [], standing: null });
   });
 });
 

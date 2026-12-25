@@ -32,15 +32,23 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
+/** Safari cancels alerts for good after a few pushes that show nothing, even if the fan is looking at the site. */
+const MUST_ALWAYS_SHOW = /AppleWebKit/.test(navigator.userAgent) && !/Chrom(e|ium)\//.test(navigator.userAgent);
+
 /** A wicket fell. This runs even when the site is closed. */
 self.addEventListener('push', (event) => {
   let news;
   try { news = event.data.json(); } catch { return; }
-  event.waitUntil(self.registration.showNotification(news.title, {
-    body: news.body, icon: '/icon-192.png', badge: '/badge.png',
-    // Each wicket replaces the one before, so a phone never fills up with old alerts.
-    tag: 'wicket', renotify: true,
-  }));
+  event.waitUntil((async () => {
+    const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    // The scoreboard on screen already shows the wicket, so an alert would only be in the way.
+    if (!MUST_ALWAYS_SHOW && pages.some((page) => page.visibilityState === 'visible')) return;
+    await self.registration.showNotification(news.title, {
+      body: news.body, icon: '/icon-192.png', badge: '/badge.png',
+      // Each wicket replaces the one before, so a phone never fills up with old alerts.
+      tag: 'wicket', renotify: true,
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {

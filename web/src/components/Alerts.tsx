@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { alertsState, alertsUntil, installed, onPermissionChange, stillWanted, turnOff, turnOn } from '../push.js';
+import { alertsState, alertsUntil, installed, onPermissionChange, showsWhileOpen, stillWanted, turnOff, turnOn } from '../push.js';
 
 const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
 
@@ -49,7 +49,7 @@ export function Alerts() {
           : state === 'blocked' ? 'Your browser is blocking wicket alerts. To allow them:'
             : busy && state === 'off' ? 'If your browser asks, choose Allow.'
               : undecided ? 'Your browser has not allowed alerts yet. Tap Turn on again, or:'
-                : state === 'on' ? `Wicket alerts are on until ${time.format(until!)}.`
+                : state === 'on' ? `Wicket alerts are on until ${time.format(until!)}.${showsWhileOpen ? '' : ' They come when this page is not on screen.'}`
                   : 'Going somewhere? Get an alert for every wicket in the next hour.'}
         {error && <span className="error" role="alert"> {error}</span>}
       </p>

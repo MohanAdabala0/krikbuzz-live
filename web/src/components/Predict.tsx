@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BUCKETS, type Bucket } from '../../../shared/events.js';
+import { BUCKETS, type Bucket, type LeaderboardRow } from '../../../shared/events.js';
 import type { MyPrediction, NextOver } from '../api.js';
 import type { MatchStore } from '../useMatch.js';
 import { LatestResult, runsRange } from './MyPicks.js';
@@ -11,12 +11,12 @@ interface Props {
   match: MatchStore;
   mine: MyPrediction[];
   loggedIn: boolean;
-  userId: string | undefined;
+  standing: LeaderboardRow | null;
   onPredict: (over: NextOver, bucket: Bucket) => Promise<unknown>;
   onShowPicks: () => void;
 }
 
-export function Predict({ match, mine, loggedIn, userId, onPredict, onShowPicks }: Props) {
+export function Predict({ match, mine, loggedIn, standing, onPredict, onShowPicks }: Props) {
   const [busy, setBusy] = useState<Bucket | null>(null);
   const [error, setError] = useState('');
   const next = match.nextOver;
@@ -32,12 +32,12 @@ export function Predict({ match, mine, loggedIn, userId, onPredict, onShowPicks 
   useEffect(() => setError(''), [next?.innings, next?.over]);
 
   // Someone just above on the table is a nearer goal than first place.
-  const me = match.leaderboard.find((r) => r.userId === userId);
-  const above = me && match.leaderboard.filter((r) => r.points > me.points).at(-1);
+  const above = standing && match.leaderboard.filter((r) => r.points > standing.points).at(-1);
 
   async function choose(bucket: Bucket) {
     if (!next || busy) return;
-    setBusy(bucket);
+    // Logged out, the form opens next, so the button must not look chosen behind it.
+    if (loggedIn) setBusy(bucket);
     setError('');
     try {
       await onPredict(next, bucket);
@@ -91,10 +91,10 @@ export function Predict({ match, mine, loggedIn, userId, onPredict, onShowPicks 
             : loggedIn ? '10 points for the right range, 3 for the one next to it.'
               : 'Pick a range to join in. 10 points if you are right, 3 if you are close.'}
       </p>
-      {me && (
+      {standing && (
         <p className="standing">
-          You are number {me.rank} with {me.points} points.
-          {above && ` ${above.points - me.points} more to catch ${above.name}.`}
+          You are number {standing.rank} with {standing.points} points.
+          {above && ` ${above.points - standing.points} more to catch ${above.name}.`}
         </p>
       )}
     </section>

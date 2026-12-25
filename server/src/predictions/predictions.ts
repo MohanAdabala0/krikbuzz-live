@@ -62,16 +62,26 @@ async function predict(db: Db, user: User, matchId: string, input: z.infer<typeo
   });
 }
 
-/** Points across every game of the match. Fans level on points share a rank. */
+/** Everyone's points across every game of the match. Fans level on points share a rank. */
+const RANKED = `
+  SELECT rank() OVER (ORDER BY sum(p.points) DESC)::int AS rank, u.id AS "userId", u.name,
+         sum(p.points)::int AS points, count(*)::int AS predictions,
+         count(*) FILTER (WHERE p.points = 10)::int AS exact
+  FROM predictions p JOIN users u ON u.id = p.user_id
+  WHERE p.match_id = $1 AND p.points IS NOT NULL
+  GROUP BY u.id`;
+
 export async function leaderboard(db: Db, matchId: string, limit = 20): Promise<LeaderboardRow[]> {
   const { rows } = await db.query<LeaderboardRow>(
-    `SELECT rank() OVER (ORDER BY sum(p.points) DESC)::int AS rank, u.id AS "userId", u.name,
-            sum(p.points)::int AS points, count(*)::int AS predictions,
-            count(*) FILTER (WHERE p.points = 10)::int AS exact
-     FROM predictions p JOIN users u ON u.id = p.user_id
-     WHERE p.match_id = $1 AND p.points IS NOT NULL
-     GROUP BY u.id ORDER BY points DESC, exact DESC, u.name LIMIT $2`, [matchId, limit]);
+    `${RANKED} ORDER BY points DESC, exact DESC, u.name LIMIT $2`, [matchId, limit]);
   return rows;
+}
+
+/** One fan's place, even far below the part of the table that everyone sees. */
+async function standing(db: Db, matchId: string, userId: string): Promise<LeaderboardRow | null> {
+  const { rows } = await db.query<LeaderboardRow>(
+    `SELECT * FROM (${RANKED}) AS ranked WHERE "userId" = $2`, [matchId, userId]);
+  return rows[0] ?? null;
 }
 
 export function predictionRoutes(app: FastifyInstance, { db, auth }: { db: Db; auth: Auth }): void {
@@ -81,7 +91,7 @@ export function predictionRoutes(app: FastifyInstance, { db, auth }: { db: Db; a
     return reply.code(201).send({ prediction: await predict(db, user, id, parse(body, request.body)) });
   });
 
-  /** This fan's latest guesses, so the app can show what they picked and how it went. */
+  /** This fan's latest guesses, and their place, so the app can show how it is going. */
   app.get('/api/matches/:id/predictions', async (request) => {
     const user = await auth.requireUser(request);
     const { id } = parse(params, request.params);
@@ -89,7 +99,7 @@ export function predictionRoutes(app: FastifyInstance, { db, auth }: { db: Db; a
       `SELECT g.number AS game, p.innings, p.over_no AS over, p.bucket, p.over_runs AS "overRuns", p.points, p.void
        FROM predictions p JOIN games g ON g.id = p.game_id
        WHERE p.user_id = $1 AND p.match_id = $2 ORDER BY p.id DESC LIMIT 20`, [user.id, id]);
-    return { predictions: rows };
+    return { predictions: rows, standing: await standing(db, id, user.id) };
   });
 
   app.get('/api/matches/:id/leaderboard', async (request) => {

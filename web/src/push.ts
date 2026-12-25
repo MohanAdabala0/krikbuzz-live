@@ -4,6 +4,8 @@ import { load, save } from './saved.js';
 export type AlertsState = 'unsupported' | 'needs-install' | 'blocked' | 'off' | 'on';
 
 const isIphone = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/** Safari must show every alert, even over the open page. See sw.js. */
+export const showsWhileOpen = /AppleWebKit/.test(navigator.userAgent) && !/Chrom(e|ium)\//.test(navigator.userAgent);
 export const installed = () => matchMedia('(display-mode: standalone)').matches;
 
 /** When alerts end, or null if they are off. */

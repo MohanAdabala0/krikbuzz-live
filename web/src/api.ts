@@ -64,8 +64,9 @@ export const api = {
   leaveLeague: (token: string, id: string) => request(`/api/leagues/${id}/leave`, { token, body: {} }),
   leagueTable: async (token: string, id: string) =>
     (await request<{ leaderboard: LeaderboardRow[] }>(`/api/leagues/${id}/leaderboard`, { token })).leaderboard,
-  myPredictions: async (token: string) =>
-    (await request<{ predictions: MyPrediction[] }>(`${MATCH}/predictions`, { token })).predictions,
+  /** The fan's latest picks, and their place in the table once they have points. */
+  mine: (token: string) =>
+    request<{ predictions: MyPrediction[]; standing: LeaderboardRow | null }>(`${MATCH}/predictions`, { token }),
   signup: (body: { email: string; password: string; name: string }) => request<Session>('/api/auth/signup', { body }),
   login: (body: { email: string; password: string }) => request<Session>('/api/auth/login', { body }),
   predict: (token: string, body: NextOver & { bucket: Bucket }) => request(`${MATCH}/predictions`, { token, body }),

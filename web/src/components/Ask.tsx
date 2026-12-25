@@ -35,6 +35,8 @@ export function Ask() {
   const [voiceNote, setVoiceNote] = useState<{ text: string; bad?: boolean } | null>(null);
   /** The words in the box were spoken, so read the answer aloud too. */
   const spoken = useRef(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const voiceButton = useRef<HTMLButtonElement>(null);
   const mic = useRef<Recognition | null>(null);
   const [listening, setListening] = useState(false);
   const busy = log[0]?.answer === null;
@@ -70,6 +72,13 @@ export function Ask() {
     spoken.current = false;
     setListening(false);
     setVoiceNote(null);
+  }
+
+  function clear() {
+    // Someone who spoke will most likely speak again, so do not open the keyboard on them.
+    (spoken.current ? voiceButton.current : box.current)?.focus();
+    forgetVoice();
+    setQuestion('');
   }
 
   /** The box grows with a long question, but Enter still sends it. */
@@ -111,10 +120,15 @@ export function Ask() {
     <div className="ask">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(question); }}>
         <label className="sr" htmlFor="ask-text">Your question</label>
-        <textarea id="ask-text" rows={1} value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={sendOnEnter}
-          maxLength={300} autoComplete="off" readOnly={listening} placeholder={listening ? 'Listening…' : 'Ask about this match'} />
+        <div className="box">
+          <textarea ref={box} id="ask-text" rows={1} value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={sendOnEnter}
+            maxLength={300} autoComplete="off" readOnly={listening} placeholder={listening ? 'Listening…' : 'Ask about this match'} />
+          {question && !listening && (
+            <button type="button" className="clear" aria-label="Clear the question" onClick={clear}>×</button>
+          )}
+        </div>
         {SpeechInput && (
-          <button type="button" className="voice" aria-pressed={listening} onClick={listen}>{listening ? 'Stop' : 'Speak'}</button>
+          <button ref={voiceButton} type="button" className="voice" aria-pressed={listening} onClick={listen}>{listening ? 'Stop' : 'Speak'}</button>
         )}
         <button className="primary" disabled={!question.trim() || busy}>Ask</button>
       </form>
