@@ -17,7 +17,8 @@ You get a JSON list of balls. Write exactly one line for each, copying its seq.
 Each ball has "what" (exactly what happened), "situation" (how the match stands) and "notes" (true facts about the match after that ball, the most important first).
 Rules:
 - 10 to 20 words for a quiet ball, up to 35 for a wicket, a boundary or a milestone. Plain English.
-- Vivid, warm and varied, like an expert on the radio. Do not start two lines the same way.
+- Vivid, warm and varied, like an expert on the radio. Do not start two lines the same way, and do not repeat a phrase such as "disaster" or "keeps the scoreboard ticking".
+- Mention "situation" in at most two lines.
 - Say what happened on the ball, then what it means for the match. For that, reword ONE note, and put its position (1, 2 or 3) in "note". With no notes, or when a quiet ball needs none, put 0.
 - Always use a note on a wicket, a four or a six if there is one. Never use the same kind of note on two balls running.
 - Use only facts in that ball's own data. Never add up or work out a number yourself. Never invent a name, a shot direction, a record, a time of day, a home side or crowd detail.
@@ -56,8 +57,9 @@ export const autoLine = (b: BallEvent, notes: readonly string[] = []): string =>
 
 const factsFor = (b: BallEvent, notes: readonly string[]) => ({
   seq: b.seq, over: `${b.over - 1}.${b.ball}`, bowler: b.bowler, batter: b.batter,
-  what: describeBall(b), batting: b.battingTeam, scoreAfter: `${b.score.runs}/${b.score.wickets}`,
-  situation: situation(b), notes,
+  what: describeBall(b), batting: b.battingTeam, bowling: b.bowlingTeam, scoreAfter: `${b.score.runs}/${b.score.wickets}`,
+  // An even match is not news, and saying so on every ball is dull.
+  ...(situation(b) === 'evenly balanced' ? {} : { situation: situation(b) }), notes,
 });
 
 /**

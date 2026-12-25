@@ -44,7 +44,7 @@ These logins are public on purpose, and protect nothing private. The admin's onl
 | M3 | Realtime with reconnect replay | Done. 50 fans with reconnects on the live link: no ball lost, and every ball within a second in the latest runs |
 | M4 | Predictions and leaderboard | Done |
 | M5 | Fan chat, rate limit, moderation | Done. Word rules first, then AI |
-| M6 | AI commentary and Ask the match | Done, with Gemini. A template line is used when AI is slow or its line fails the fact check |
+| M6 | AI commentary and Ask the match | Done, with Gemini. Lines explain what a ball means for the match, from facts our code works out. A template line is used when AI is slow or its line fails the fact check |
 | M7 | Mobile UI, states, accessibility | Done |
 | G1 | Two servers with Redis | Done. The live link runs two servers |
 | G2 | AI innings summary | Done, with Gemini |
@@ -52,6 +52,7 @@ These logins are public on purpose, and protect nothing private. The admin's onl
 | Bonus | Offline scorecard (PWA) | Done |
 | Bonus | Voice "Ask the match" | Done, in browsers with speech recognition. The words appear as you speak, and you can correct them before sending |
 | Extra | Win-chance meter and match graphs | Done. Worked out from the score, not by AI |
+| Extra | Partnerships in the scorecard | Done |
 | Extra | "While you were away" summary | Done |
 | Extra | Private friends leagues with a join code | Done |
 
