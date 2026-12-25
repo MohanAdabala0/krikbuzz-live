@@ -43,9 +43,9 @@ _The admin and fan logins will be added before submission._ Anyone can also crea
 | M7 | Mobile UI, states, accessibility | Done |
 | G1 | Two servers with Redis | Done. The live link runs two servers |
 | G2 | AI innings summary | Done, with Gemini |
-| Bonus | Wicket push notifications | Built and tested with a pretend push service. Not yet tried on a real phone |
+| Bonus | Wicket push notifications | Done. Tried on a real phone, where alerts arrive even with the app closed |
 | Bonus | Offline scorecard (PWA) | Done |
-| Bonus | Voice "Ask the match" | Built for browsers with speech recognition. Not yet tried on a real phone |
+| Bonus | Voice "Ask the match" | Done, in browsers with speech recognition. The words appear as you speak, and you can correct them before sending |
 | Extra | Win-chance meter and match graphs | Done. Worked out from the score, not by AI |
 | Extra | "While you were away" summary | Done |
 | Extra | Private friends leagues with a join code | Done |

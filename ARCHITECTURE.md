@@ -70,6 +70,7 @@ If Redis stops completely, a server that has heard nothing for five seconds read
 ## Security
 
 - Passwords are hashed with Argon2id. Login takes the same work for unknown emails, and ten wrong passwords lock that email and address pair for 15 minutes. The count is in Postgres and rises before the password is checked, so neither a second server nor a burst of guesses gives extra tries.
+- Sign-up does not check that the email address is real. The contract returns a token at once, and we never send email. The cost is that a forgotten password cannot be reset, and that someone could register an address that is not theirs.
 - Tokens prove identity only. The role is read from the database on every request, so removing an admin works immediately. Sign-up ignores any `role` it is sent.
 - All input is validated, all SQL is parameterised, and React escapes all text.
 - A strict Content-Security-Policy allows scripts only from our own files. This protects the token, which lives in `localStorage` because the contract uses Bearer tokens.

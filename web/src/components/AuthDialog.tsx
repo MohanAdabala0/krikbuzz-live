@@ -2,8 +2,15 @@ import { type FormEvent, useState } from 'react';
 import { api, type Session } from '../api.js';
 import { Dialog } from './Dialog.js';
 
-export function AuthDialog({ onClose, onDone }: { onClose: () => void; onDone: (session: Session) => void }) {
-  const [isNew, setIsNew] = useState(true);
+interface Props {
+  /** Someone who tapped "Log in" sees that form first. Someone stopped halfway through joining in is probably new. */
+  startAsNew: boolean;
+  onClose: () => void;
+  onDone: (session: Session) => void;
+}
+
+export function AuthDialog({ startAsNew, onClose, onDone }: Props) {
+  const [isNew, setIsNew] = useState(startAsNew);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -23,7 +30,7 @@ export function AuthDialog({ onClose, onDone }: { onClose: () => void; onDone: (
   }
 
   return (
-    <Dialog title={isNew ? 'Join the match' : 'Welcome back'} onClose={onClose}>
+    <Dialog title={isNew ? 'Create your account' : 'Log in'} onClose={onClose}>
       <form className="auth" onSubmit={(e) => void submit(e)}>
         {isNew && <label>Name other fans will see<input name="name" required maxLength={40} autoComplete="nickname" /></label>}
         <label>Email<input name="email" type="email" required autoComplete="email" /></label>
@@ -33,9 +40,10 @@ export function AuthDialog({ onClose, onDone }: { onClose: () => void; onDone: (
         <p className="error" role="alert">{error}</p>
         <button className="primary" disabled={busy}>{isNew ? 'Create account' : 'Log in'}</button>
       </form>
-      <button className="link" onClick={() => { setIsNew(!isNew); setError(''); }}>
-        {isNew ? 'I already have an account' : 'I am new here'}
-      </button>
+      <p className="swap">
+        {isNew ? 'Already have an account?' : 'New here?'}{' '}
+        <button className="link" onClick={() => { setIsNew(!isNew); setError(''); }}>{isNew ? 'Log in' : 'Create an account'}</button>
+      </p>
     </Dialog>
   );
 }

@@ -1,14 +1,16 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 
-const IDEAS = ['Who is the top scorer?', 'What do they need to win?', 'Who took the most wickets?', 'What happened in the last over?'];
+const IDEAS = ['Summarize the match', 'Who is the top scorer?', 'What do they need to win?', 'Who took the most wickets?', 'What happened in the last over?'];
 
 interface Exchange { id: number; question: string; answer: string | null; failed?: boolean }
 
 /** Browsers name this feature differently, and some do not have it. */
 interface Recognition {
   lang: string;
-  onresult: ((e: { results: { [i: number]: { [i: number]: { transcript: string } } } }) => void) | null;
+  /** Send words while the fan is still speaking, not only at the end. */
+  interimResults: boolean;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   start(): void;
@@ -30,17 +32,21 @@ function say(answer: string) {
 export function Ask() {
   const [question, setQuestion] = useState('');
   const [log, setLog] = useState<Exchange[]>([]);
-  const [voiceNote, setVoiceNote] = useState('');
+  const [voiceNote, setVoiceNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  /** The words in the box were spoken, so read the answer aloud too. */
+  const spoken = useRef(false);
   const mic = useRef<Recognition | null>(null);
   const [listening, setListening] = useState(false);
   const busy = log[0]?.answer === null;
 
   useEffect(() => () => { mic.current?.stop(); window.speechSynthesis?.cancel(); }, []);
 
-  async function ask(text: string, aloud = false) {
+  async function ask(text: string) {
     const q = text.trim();
     if (!q || busy) return;
     const id = Date.now();
+    const aloud = spoken.current;
+    forgetVoice();
     setQuestion('');
     setLog((l) => [{ id, question: q, answer: null }, ...l].slice(0, 20));
     const finish = (answer: string, failed = false) =>
@@ -54,19 +60,49 @@ export function Ask() {
     }
   }
 
+  /** Stops listening, and makes sure that late words cannot refill the box. */
+  function forgetVoice() {
+    if (mic.current) {
+      mic.current.onresult = mic.current.onend = mic.current.onerror = null;
+      mic.current.stop();
+      mic.current = null;
+    }
+    spoken.current = false;
+    setListening(false);
+    setVoiceNote(null);
+  }
+
+  /** The box grows with a long question, but Enter still sends it. */
+  function sendOnEnter(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    void ask(question);
+  }
+
   function listen() {
     if (!SpeechInput) return;
     if (mic.current) return mic.current.stop();
+    forgetVoice();
+    setQuestion('');
     const r = new SpeechInput();
     r.lang = 'en-IN';
-    r.onresult = (e) => void ask(e.results[0]![0]!.transcript, true);
-    r.onend = () => { mic.current = null; setListening(false); };
-    r.onerror = (e) => setVoiceNote(e.error === 'not-allowed'
-      ? 'Allow the microphone in your browser to ask by voice.' : "We didn't catch that. Try again or type it.");
+    r.interimResults = true;
+    // Only fill the box. The phone can mishear, so the fan checks the words and sends them.
+    r.onresult = (e) => {
+      spoken.current = true;
+      setQuestion(Array.from(e.results, (part) => part[0]!.transcript).join('').slice(0, 300));
+    };
+    r.onend = () => {
+      mic.current = null;
+      setListening(false);
+      if (spoken.current) setVoiceNote({ text: 'Is that right? Change any word, then tap Ask.' });
+    };
+    r.onerror = (e) => setVoiceNote({ bad: true, text: e.error === 'not-allowed'
+      ? 'Allow the microphone in your browser to ask by voice.' : "We didn't catch that. Try again or type it." });
     // Stop talking before listening, or the phone hears itself.
     window.speechSynthesis?.cancel();
     mic.current = r;
-    setVoiceNote('');
+    setVoiceNote({ text: 'Listening. Your words appear above as you speak.' });
     setListening(true);
     r.start();
   }
@@ -75,16 +111,16 @@ export function Ask() {
     <div className="ask">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(question); }}>
         <label className="sr" htmlFor="ask-text">Your question</label>
-        <input id="ask-text" value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={300}
-          autoComplete="off" placeholder="Ask about this match" />
+        <textarea id="ask-text" rows={1} value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={sendOnEnter}
+          maxLength={300} autoComplete="off" readOnly={listening} placeholder={listening ? 'Listening…' : 'Ask about this match'} />
         {SpeechInput && (
-          <button type="button" className="voice" aria-pressed={listening} onClick={listen}>{listening ? 'Listening' : 'Speak'}</button>
+          <button type="button" className="voice" aria-pressed={listening} onClick={listen}>{listening ? 'Stop' : 'Speak'}</button>
         )}
         <button className="primary" disabled={!question.trim() || busy}>Ask</button>
       </form>
-      <p className="error" role="alert">{voiceNote}</p>
+      <p className={voiceNote?.bad ? 'voice-note error' : 'voice-note'} role="status">{voiceNote?.text}</p>
       <ul className="ideas" aria-label="Example questions">
-        {IDEAS.map((i) => <li key={i}><button onClick={() => void ask(i)} disabled={busy}>{i}</button></li>)}
+        {IDEAS.map((i) => <li key={i}><button onClick={() => { forgetVoice(); void ask(i); }} disabled={busy}>{i}</button></li>)}
       </ul>
       <div aria-live="polite">
         {log.length === 0 && <p className="empty">Answers come only from this match's stored balls. If the data can't say, we tell you.</p>}

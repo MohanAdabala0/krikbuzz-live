@@ -53,12 +53,24 @@ function player(m: MatchFacts, asked: string): string {
   return parts.join(' ') || `${name} has not batted or bowled yet in this match.`;
 }
 
+/** The whole match in a few sentences, each one worked out from the stored balls. */
+function summary(m: MatchFacts): string {
+  const s = currentInnings(m.state);
+  const parts = s.target === null ? [`${scoreLine(s)}, batting first.`] : [
+    LOOKUPS.first_innings.answer(m),
+    s.complete ? `${scoreLine(s)}.`
+      : `${scoreLine(s)} and need ${plural(s.target - s.runs, 'run')} from ${plural(MAX_LEGAL_BALLS - s.legalBalls, 'ball')}.`,
+  ];
+  return [...parts, LOOKUPS.top_scorer.answer(m), LOOKUPS.top_wicket_taker.answer(m)].join(' ');
+}
+
 /**
  * Every question the app can answer. Each entry reads the stored match and
  * builds the whole sentence itself. AI only chooses which entry fits a
  * question, so there is no point at which it could make up a number.
  */
 export const LOOKUPS = {
+  summary: { about: 'a summary, recap or overview of the match, or what has happened so far', answer: summary },
   score: {
     about: 'the current score, overs, or who is batting',
     answer: (m) => {

@@ -1,6 +1,6 @@
 // Lets the app open without a network. Scores themselves are kept by the page
 // (see saved.ts), so this file only has to store the app's own files.
-const CACHE = 'krikbuzz-shell-v1';
+const CACHE = 'krikbuzz-shell-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/icon.svg', '/manifest.webmanifest'])).then(() => self.skipWaiting()));

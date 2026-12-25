@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BUCKETS, type Bucket } from '../../../shared/events.js';
 import type { MyPrediction, NextOver } from '../api.js';
 import type { MatchStore } from '../useMatch.js';
+import { LatestResult, runsRange } from './MyPicks.js';
 
 const same = (p: { innings: number; over: number }, q: { innings: number; over: number }) =>
   p.innings === q.innings && p.over === q.over;
@@ -12,17 +13,20 @@ interface Props {
   loggedIn: boolean;
   userId: string | undefined;
   onPredict: (over: NextOver, bucket: Bucket) => Promise<unknown>;
+  onShowPicks: () => void;
 }
 
-export function Predict({ match, mine, loggedIn, userId, onPredict }: Props) {
+export function Predict({ match, mine, loggedIn, userId, onPredict, onShowPicks }: Props) {
   const [busy, setBusy] = useState<Bucket | null>(null);
   const [error, setError] = useState('');
   const next = match.nextOver;
   const last = match.balls.at(-1)!;
   const picked = next && mine.find((p) => p.game === last.game && same(p, next));
   const current = mine.find((p) => p.game === last.game && same(p, last) && p.points === null);
-  const settled = mine.find((p) => p.points !== null);
-  const legalSoFar = match.balls.filter((b) => b.innings === last.innings && b.over === last.over && b.isLegal).length;
+  const latest = mine.find((p) => p.points !== null || p.void);
+  const thisOver = match.balls.filter((b) => b.innings === last.innings && b.over === last.over);
+  const runsSoFar = thisOver.reduce((n, b) => n + b.runs, 0);
+  const legalSoFar = thisOver.filter((b) => b.isLegal).length;
   const left = 6 - legalSoFar;
 
   useEffect(() => setError(''), [next?.innings, next?.over]);
@@ -46,6 +50,14 @@ export function Predict({ match, mine, loggedIn, userId, onPredict }: Props) {
 
   return (
     <section className="predict" aria-labelledby="predict-title">
+      <LatestResult pick={latest} game={last.game} onShowAll={onShowPicks} />
+      {current && (
+        <p className="playing">
+          <span>Over {current.over}, now</span>
+          <span>Your pick <b>{runsRange(current.bucket)}</b></span>
+          <span>So far <b>{runsSoFar}</b></span>
+        </p>
+      )}
       {next ? (
         <>
           <h2 id="predict-title">
@@ -60,7 +72,7 @@ export function Predict({ match, mine, loggedIn, userId, onPredict }: Props) {
               return (
                 <button key={bucket} aria-pressed={chosen} disabled={Boolean(picked) || match.connection !== 'live'}
                   aria-busy={busy === bucket} onClick={() => void choose(bucket)}>
-                  <b>{bucket.replace('-', '–')}</b> runs{chosen && <span className="yours">Your pick</span>}
+                  <b>{runsRange(bucket)}</b> runs{chosen && <span className="yours">Your pick</span>}
                 </button>
               );
             })}
@@ -75,10 +87,9 @@ export function Predict({ match, mine, loggedIn, userId, onPredict }: Props) {
       )}
       <p className="note" role="status">
         {error ? <span className="error">{error}</span>
-          : settled && !current ? <Result p={settled} />
-            : current ? `This over you picked ${current.bucket.replace('-', '–')} runs.`
-              : loggedIn ? '10 points for the right range, 3 for the one next to it.'
-                : 'Pick a range to join in. 10 points if you are right, 3 if you are close.'}
+          : picked ? 'Locked in. The result will show here when that over ends.'
+            : loggedIn ? '10 points for the right range, 3 for the one next to it.'
+              : 'Pick a range to join in. 10 points if you are right, 3 if you are close.'}
       </p>
       {me && (
         <p className="standing">
@@ -87,14 +98,5 @@ export function Predict({ match, mine, loggedIn, userId, onPredict }: Props) {
         </p>
       )}
     </section>
-  );
-}
-
-function Result({ p }: { p: MyPrediction }) {
-  const words = p.points === 10 ? 'Spot on' : p.points === 3 ? 'So close' : 'Not this time';
-  return (
-    <span className={`result p${p.points}`}>
-      <b>{words}, {p.points === 0 ? 'no points' : `+${p.points}`}.</b> Over {p.over} went for {p.overRuns}, you said {p.bucket.replace('-', '–')}.
-    </span>
   );
 }

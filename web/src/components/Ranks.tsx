@@ -1,10 +1,15 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import type { LeaderboardRow } from '../../../shared/events.js';
-import { api, type League, type Session } from '../api.js';
+import { api, type League, type MyPrediction, type Session } from '../api.js';
 import { Leaderboard } from './Leaderboard.js';
+import { MyPicks } from './MyPicks.js';
 
 interface Props {
   rows: LeaderboardRow[];
+  mine: MyPrediction[];
+  /** The number of the game on screen, to tell its picks from older ones. */
+  game: number;
+  startOnPicks: boolean;
   session: Session | null;
   requireLogin: () => Promise<Session | null>;
 }
@@ -13,10 +18,11 @@ interface Props {
 export const inviteCode = (): string | null => /^#join=([\w-]{8,12})$/.exec(location.hash)?.[1] ?? null;
 
 /** Everyone's table, and one for each private league. */
-export function Ranks({ rows, session, requireLogin }: Props) {
+export function Ranks({ rows, mine, game, startOnPicks, session, requireLogin }: Props) {
   const [leagues, setLeagues] = useState<League[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [table, setTable] = useState<LeaderboardRow[] | null>(null);
+  const [picks, setPicks] = useState(startOnPicks);
   const [name, setName] = useState('');
   const [code, setCode] = useState(() => inviteCode() ?? '');
   const [adding, setAdding] = useState(() => inviteCode() !== null);
@@ -59,6 +65,8 @@ export function Ranks({ rows, session, requireLogin }: Props) {
     }
   }
 
+  const show = (id: string | null) => { setOpen(id); setAdding(false); setPicks(false); };
+
   async function invite(l: League) {
     const url = `${location.origin}/#join=${l.code}`;
     const text = `Join my league "${l.name}" on Krikbuzz Live. Code: ${l.code}`;
@@ -78,14 +86,15 @@ export function Ranks({ rows, session, requireLogin }: Props) {
   return (
     <div className="leagues">
       <div className="switch league-tabs" role="group" aria-label="Which table">
-        <button aria-pressed={!open && !adding} onClick={() => { setOpen(null); setAdding(false); }}>Everyone</button>
+        <button aria-pressed={!open && !adding && !picks} onClick={() => show(null)}>Everyone</button>
+        <button aria-pressed={picks} onClick={() => { show(null); setPicks(true); }}>My picks</button>
         {leagues.map((l) => (
-          <button key={l.id} aria-pressed={open === l.id && !adding} onClick={() => { setOpen(l.id); setAdding(false); }}>{l.name}</button>
+          <button key={l.id} aria-pressed={open === l.id && !adding} onClick={() => show(l.id)}>{l.name}</button>
         ))}
-        <button aria-pressed={adding} onClick={() => setAdding(true)}>Add a league</button>
+        <button aria-pressed={adding} onClick={() => { show(null); setAdding(true); }}>Add a league</button>
       </div>
       <p className="note" role="status">{note}</p>
-      {adding ? (
+      {picks ? <MyPicks mine={mine} game={game} /> : adding ? (
         <div className="league-forms">
           <form onSubmit={submit((t) => api.joinLeague(t, code))}>
             <h3>Join a friend's league</h3>

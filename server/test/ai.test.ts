@@ -174,6 +174,16 @@ describe('Ask the match', () => {
       expect((await ask(q)).body.answer).toBe(REFUSAL);
     }
   });
+  it('summarises the match from the stored balls', async () => {
+    main.reply = backup.reply = () => 500;
+    const last = balls.at(-1)!;
+    for (const q of ['Summarize the match for me', 'what has happened so far?']) {
+      const { answer } = (await ask(q)).body;
+      expect(answer).toContain(`${last.score.runs}/${last.score.wickets} in ${last.score.overs} overs`);
+      expect(answer).toContain(topScore()[0]);
+    }
+    expect((await ask('What happened in the last over?')).body.answer).toMatch(/^Over \d+, bowled by/);
+  });
   it('refuses bad input', async () => {
     expect((await ask('')).status).toBe(400);
     expect((await ask('x'.repeat(301))).status).toBe(400);

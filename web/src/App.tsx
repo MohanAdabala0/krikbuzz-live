@@ -32,6 +32,9 @@ export function App() {
   const [mine, setMine] = useState<MyPrediction[]>([]);
   const [glossary, setGlossary] = useState(false);
   /** Set while the login box is open. Called with the session, or null if the fan closed it. */
+  const [loginAsNew, setLoginAsNew] = useState(true);
+  /** Opens Ranks on the fan's own picks. The number makes each tap count as a new request. */
+  const [picksAsked, setPicksAsked] = useState(0);
   const [answerLogin, setAnswerLogin] = useState<((session: Session | null) => void) | null>(null);
   const game = useMemo(() => gameFromEvents(match.balls), [match.balls]);
 
@@ -58,8 +61,9 @@ export function App() {
    * The session, asking the fan to log in first if needed. Whatever they were
    * doing then simply continues, so a tapped prediction or typed message is not lost.
    */
-  const requireLogin = useCallback((): Promise<Session | null> => {
+  const requireLogin = useCallback((asNew = true): Promise<Session | null> => {
     if (session) return Promise.resolve(session);
+    setLoginAsNew(asNew);
     return new Promise((resolve) => { setAnswerLogin(() => resolve); });
   }, [session]);
 
@@ -75,6 +79,13 @@ export function App() {
     await api.predict(s.token, { ...over, bucket });
     setMine(await api.myPredictions(s.token));
   }, [requireLogin]);
+
+  const showPicks = () => {
+    setPicksAsked((n) => n + 1);
+    setTab('ranks');
+    // On a phone the tabs are below the scoreboard.
+    requestAnimationFrame(() => document.getElementById('tab-ranks')?.scrollIntoView({ block: 'start' }));
+  };
 
   if (match.phase === 'loading') {
     return (
@@ -98,7 +109,8 @@ export function App() {
     live: <Feed match={match} onExplain={() => setGlossary(true)} />,
     card: <><MatchGraph balls={match.balls} /><Scorecard game={game} /></>,
     chat: <Chat messages={match.chat} userId={session?.user.id} requireLogin={requireLogin} />,
-    ranks: <Ranks rows={match.leaderboard} session={session} requireLogin={requireLogin} />,
+    ranks: <Ranks key={picksAsked} rows={match.leaderboard} mine={mine} game={match.balls.at(-1)!.game} startOnPicks={picksAsked > 0}
+      session={session} requireLogin={requireLogin} />,
     ask: <Ask />,
   };
 
@@ -109,20 +121,20 @@ export function App() {
         <p className="online">{match.online > 0 && `${match.online.toLocaleString('en-IN')} watching`}</p>
         {session
           ? <button onClick={() => setSession(null)} aria-label={`Log out ${session.user.name}`}>Log out</button>
-          : <button onClick={() => void requireLogin()}>Log in</button>}
+          : <button onClick={() => void requireLogin(false)}>Log in</button>}
       </header>
       <main className="layout" data-tab={tab}>
         <div className="stage">
           <Scoreboard match={match} game={game} />
           {news && <CatchUpCard news={news} onClose={closeNews} />}
           <Predict match={match} mine={mine} loggedIn={session !== null} userId={session?.user.id}
-            onPredict={predict} />
+            onPredict={predict} onShowPicks={showPicks} />
           {session?.user.role === 'admin' && <AdminBar token={session.token} />}
         </div>
-        <Tabs tabs={TABS} current={tab} onChange={setTab} panels={panels} />
+        <Tabs tabs={TABS} current={tab} onChange={(id) => { setPicksAsked(0); setTab(id); }} panels={panels} />
       </main>
       <Announcer match={match} />
-      {answerLogin && <AuthDialog onClose={() => closeLogin(null)} onDone={closeLogin} />}
+      {answerLogin && <AuthDialog startAsNew={loginAsNew} onClose={() => closeLogin(null)} onDone={closeLogin} />}
       {glossary && <Glossary onClose={() => setGlossary(false)} />}
     </>
   );

@@ -20,10 +20,12 @@ export function Scoreboard({ match, game }: { match: MatchStore; game: GameState
   const bowler = s.bowlers.find((b) => b.name === last.bowler)!;
   const need = requiredRate(s);
   const thisOver = match.balls.filter((b) => b.innings === last.innings && b.over === last.over);
+  const moment = last.wicket ? 'wicket' : last.batRuns === 6 ? 'six' : last.batRuns === 4 ? 'four' : null;
   const ballsLeft = MAX_LEGAL_BALLS - s.legalBalls;
 
   return (
     <section className="board" aria-label="Scoreboard">
+      {moment && <i className={`glow ${moment}`} key={last.seq} />}
       <p className={`status ${match.connection}`} role="status">{status(match.connection, last.at)}</p>
       <div className="total">
         <h2>{s.batting.name} <span>v {s.bowling.name}</span></h2>
