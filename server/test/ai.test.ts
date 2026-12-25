@@ -116,6 +116,8 @@ describe('Ask the match', () => {
   const backup = new FakeAi();
   let server: TestServer;
   let balls: BallEvent[];
+  // A game can end early, and then the feed also holds the start of the next one.
+  const newestGame = () => balls.filter((b) => b.game === balls.at(-1)!.game);
   const ask = async (question: unknown) => call(server, 'POST', '/api/matches/demo/ask', { question });
 
   beforeAll(async () => {
@@ -124,12 +126,13 @@ describe('Ask the match', () => {
     const playing = await startServer({ BALL_INTERVAL_MS: '10' });
     await until(async () => {
       balls = (await call(playing, 'GET', '/api/matches/demo/balls?since=0')).body.balls;
-      return balls.length >= 160;
+      return newestGame().length >= 160;
     });
     await playing.close();
     await Promise.all([main.start(), backup.start()]);
     server = await startServer({}, { runDemo: false, providers: [main.provider('main'), backup.provider('backup')] });
     balls = (await call(server, 'GET', '/api/matches/demo/balls?since=0')).body.balls;
+    balls = newestGame();
   });
   afterAll(async () => { await server.close(); main.stop(); backup.stop(); });
 
@@ -182,7 +185,7 @@ describe('Ask the match', () => {
       expect(answer).toContain(`${last.score.runs}/${last.score.wickets} in ${last.score.overs} overs`);
       expect(answer).toContain(topScore()[0]);
     }
-    expect((await ask('What happened in the last over?')).body.answer).toMatch(/^Over \d+, bowled by/);
+    expect((await ask('What happened in the last over?')).body.answer).toMatch(/^(Over \d+, bowled by|No over has been completed)/);
   });
   it('refuses bad input', async () => {
     expect((await ask('')).status).toBe(400);

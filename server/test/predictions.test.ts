@@ -90,7 +90,8 @@ describe('predicting during a running match', () => {
         const { status } = await call(server, 'POST', '/api/matches/demo/predictions', { ...nextOver, bucket: '6-10' }, fan.token);
         if (status === 201) accepted += 1;
       }
-      await new Promise((r) => setTimeout(r, 15));
+      // One over lasts about 90 ms here. Asking more often runs into the request limit on a slow computer.
+      await new Promise((r) => setTimeout(r, 30));
     }
     const mine = async () => (await call(server, 'GET', '/api/matches/demo/predictions', undefined, fan.token)).body.predictions;
     await until(async () => (await mine()).slice(5).every((p: any) => p.void || p.points !== null));

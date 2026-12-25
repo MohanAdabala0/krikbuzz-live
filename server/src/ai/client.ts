@@ -109,7 +109,8 @@ export class Ai {
       const response = await fetch(p.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${p.key}` },
-        signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
+        // Whole milliseconds only: Node refuses to start a timer of 499.5.
+        signal: AbortSignal.timeout(Math.max(1, Math.floor(timeoutMs))),
         body: JSON.stringify({
           model: p.model,
           reasoning_effort: 'low',

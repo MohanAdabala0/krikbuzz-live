@@ -40,6 +40,13 @@ describe('the AI client', () => {
     expect(await ask(ai, 1)).toBeNull();
     expect(await ask(ai, 1)).toEqual({ ok: true });
   });
+  it('asks even when the time left is not a whole number of milliseconds', async () => {
+    service.reply = () => ({ ok: true });
+    const answer = await client().json({
+      purpose: 'commentary', system: '', data: {}, schema, timeoutMs: 999.5, maxTokens: 10,
+    });
+    expect(answer).toEqual({ ok: true });
+  });
   it('does not push a service that says we asked too often', async () => {
     service.reply = () => 429;
     expect(await ask(client(), 2)).toBeNull();
