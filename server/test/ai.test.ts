@@ -25,6 +25,7 @@ describe('checks on AI text', () => {
     ['a six that was a four', 'That has gone all the way for six!'],
     ['a wicket that did not fall', 'Velkar is caught in the deep!'],
     ['a player who was not involved', 'Kolte finds the fence with ease!'],
+    ['a shot direction we never recorded', 'Four! Velkar drives it through mid-wicket.'],
     ['a crowd we know nothing about', 'Four! The crowd is on its feet.'],
     ['markup', 'Four <b>runs</b> to Velkar'],
   ])('rejects %s', (_why, line) => expect(problemWithLine(line, four)).not.toBeNull());

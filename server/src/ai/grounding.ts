@@ -48,7 +48,7 @@ export function problemWithLine(
     [/\bdot( ball)?\b/i, ball.runs === 0],
     [/\b(wins? the match|won|victory|clinch\w*|seals?)\b/i, note.includes('win the match')],
     // Things our data never says.
-    [/\b(hat[- ]?trick|visitors|hosts|home (side|team)|crowd|tonight)\b/i, false],
+    [/\b(hat[- ]?trick|visitors|hosts|home (side|team)|crowd|tonight|umpire|pads?|(off|leg|middle) (stump|side)|outside off|covers|mid-?(on|off|wicket)|(square|fine|long) (leg|on|off))\b/i, false],
   ];
   const facts = { over: ball.over, ball: ball.ball, runs: ball.runs, bat: ball.batRuns, extras: ball.extras, score: ball.score,
     needed: ball.score.target === null ? null : ball.score.target - ball.score.runs, note };

@@ -56,7 +56,7 @@ export const autoLine = (b: BallEvent, notes: readonly string[] = []): string =>
   [`${b.bowler} to ${b.batter}: ${describeBall(b)}.`, ...notes.slice(0, 1)].join(' ');
 
 const factsFor = (b: BallEvent, notes: readonly string[]) => ({
-  seq: b.seq, over: `${b.over - 1}.${b.ball}`, bowler: b.bowler, batter: b.batter,
+  seq: b.seq, bowler: b.bowler, batter: b.batter,
   what: describeBall(b), batting: b.battingTeam, bowling: b.bowlingTeam, scoreAfter: `${b.score.runs}/${b.score.wickets}`,
   // An even match is not news, and saying so on every ball is dull.
   ...(situation(b) === 'evenly balanced' ? {} : { situation: situation(b) }), notes,

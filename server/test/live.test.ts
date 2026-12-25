@@ -120,11 +120,13 @@ describe('the endless match', () => {
   });
 
   it('replays the current and previous game, and says when that is not enough', async () => {
+    // Only from the third game on is the first ball out of reach.
+    await until(async () => (await storedAfter(0))[0]!.seq > 1, 25_000);
     const phone = new Phone(server, 0);
     await until(() => phone.balls.length > 0);
     expect(phone.hello!.truncated).toBe(true);
     expect(phone.seqs[0]).toBe(phone.hello!.oldestSeq);
     expect(new Set(phone.balls.map((b) => b.game)).size).toBeLessThanOrEqual(3);
     phone.drop();
-  });
+  }, 30_000);
 });
