@@ -42,6 +42,24 @@ it('shares balls between two servers, and either can take over', async () => {
   onTwo.drop();
 });
 
+it('gives a visitor one allowance across two servers', async () => {
+  const two = await start();
+  const left = async (server: TestServer) =>
+    Number((await fetch(`${server.http}/api/matches`)).headers.get('x-ratelimit-remaining'));
+  const before = await left(servers[0]!);
+  expect(await left(two)).toBe(before - 1);
+  expect(await left(servers[0]!)).toBe(before - 2);
+});
+
+it('answers quickly without request limits while Redis cannot be reached', async () => {
+  const alone = await startServer({ REDIS_URL: 'redis://127.0.0.1:1' }, { runDemo: false });
+  const started = Date.now();
+  const { status } = await call(alone, 'GET', '/api/matches');
+  await alone.close();
+  expect(status).toBe(200);
+  expect(Date.now() - started).toBeLessThan(1_000);
+});
+
 it('keeps balls coming to fans of the second server when Redis is down', async () => {
   // Two servers that cannot hear each other: the same as Redis failing for both.
   while (servers.length) await servers.pop()!.close();

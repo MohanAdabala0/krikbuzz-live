@@ -47,6 +47,23 @@ describe('sign up and log in', () => {
     for (let i = 0; i < 10; i++) expect((await guess()).status).toBe(401);
     expect((await guess()).status).toBe(429);
   });
+  it('counts guesses sent at the same moment, and across two servers', async () => {
+    const other = await startServer({}, { runDemo: false });
+    const guesses = await Promise.all(Array.from({ length: 16 }, (_, i) => call(
+      i % 2 ? server : other, 'POST', '/api/auth/login', { email: 'burst@example.com', password: 'guess' })));
+    await other.close();
+    expect(guesses.filter((g) => g.status === 401)).toHaveLength(10);
+    expect(guesses.filter((g) => g.status === 429)).toHaveLength(6);
+  });
+  it('starts counting again after a correct password', async () => {
+    const forgetful = { ...fan, email: 'forgetful@example.com' };
+    await call(server, 'POST', '/api/auth/signup', forgetful);
+    const login = (password: string) => call(server, 'POST', '/api/auth/login', { email: forgetful.email, password });
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < 9; i++) expect((await login('wrong')).status).toBe(401);
+      expect((await login(forgetful.password)).status).toBe(200);
+    }
+  });
 });
 
 describe('roles', () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { jwtVerify, SignJWT } from 'jose';
@@ -17,7 +18,7 @@ export interface User {
 const TOKEN_LIFETIME = '24h';
 const ISSUER = 'krikbuzz-live';
 const MAX_FAILURES = 10;
-const FAILURE_WINDOW_MS = 15 * 60_000;
+const LOCK_MINUTES = 15;
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const password = z.string().min(8, 'must be at least 8 characters').max(128);
@@ -30,34 +31,41 @@ const signupBody = z.object({
 });
 const loginBody = z.object({ email, password: z.string().min(1).max(128) });
 
-/** Counts recent wrong passwords for each email and address together. */
-class FailureCounter {
-  private readonly entries = new Map<string, { count: number; until: number }>();
+/**
+ * Limits password guesses for each email and address together. A try is
+ * counted before the password is checked, so guesses sent at the same moment
+ * cannot slip past the limit. The count is in the database, shared by all servers.
+ */
+class LoginAttempts {
+  constructor(private readonly db: Db) {}
 
-  assertAllowed(key: string): void {
-    const entry = this.entries.get(key);
-    if (entry && entry.until > Date.now() && entry.count >= MAX_FAILURES) {
-      throw new ApiError(429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords. Try again in 15 minutes.');
+  private key(email: string, ip: string): Buffer {
+    return createHash('sha256').update(`${email}|${ip}`).digest();
+  }
+  async count(email: string, ip: string): Promise<void> {
+    const { rows } = await this.db.query<{ tries: number }>(
+      `INSERT INTO login_attempts AS a (key, tries, until) VALUES ($1, 1, now() + make_interval(mins => $2))
+       ON CONFLICT (key) DO UPDATE SET
+         tries = CASE WHEN a.until > now() THEN a.tries + 1 ELSE 1 END,
+         until = CASE WHEN a.until > now() THEN a.until ELSE excluded.until END
+       RETURNING tries`, [this.key(email, ip), LOCK_MINUTES]);
+    if (rows[0]!.tries > MAX_FAILURES) {
+      throw new ApiError(429, 'TOO_MANY_ATTEMPTS', `Too many wrong passwords. Try again in ${LOCK_MINUTES} minutes.`);
     }
   }
-  fail(key: string): void {
-    const now = Date.now();
-    if (this.entries.size > 10_000) {
-      for (const [k, e] of this.entries) if (e.until <= now) this.entries.delete(k);
-    }
-    const entry = this.entries.get(key);
-    if (entry && entry.until > now) entry.count += 1;
-    else this.entries.set(key, { count: 1, until: now + FAILURE_WINDOW_MS });
+  /** After a correct password. Also throws away counts that have run out. */
+  async clear(email: string, ip: string): Promise<void> {
+    await this.db.query('DELETE FROM login_attempts WHERE key = $1 OR until <= now()', [this.key(email, ip)]);
   }
-  clear(key: string): void { this.entries.delete(key); }
 }
 
 export class Auth {
   private readonly key: Uint8Array;
-  private readonly failures = new FailureCounter();
+  private readonly attempts: LoginAttempts;
 
   constructor(private readonly db: Db, secret: string) {
     this.key = new TextEncoder().encode(secret);
+    this.attempts = new LoginAttempts(db);
   }
 
   private async issueToken(user: User): Promise<string> {
@@ -82,17 +90,15 @@ export class Auth {
 
   async login(body: unknown, ip: string) {
     const input = parse(loginBody, body);
-    const key = `${input.email}|${ip}`;
-    this.failures.assertAllowed(key);
+    await this.attempts.count(input.email, ip);
     const { rows } = await this.db.query<User & { password_hash: string }>(
       'SELECT id, email, name, role, password_hash FROM users WHERE email = $1', [input.email]);
     const found = rows[0];
     if (!(await checkPassword(found?.password_hash ?? null, input.password)) || !found) {
-      this.failures.fail(key);
       // The same words whether the email or the password was wrong.
       throw new ApiError(401, 'BAD_CREDENTIALS', 'Wrong email or password.');
     }
-    this.failures.clear(key);
+    await this.attempts.clear(input.email, ip);
     const { password_hash: _secret, ...user } = found;
     return { token: await this.issueToken(user), user };
   }

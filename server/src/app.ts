@@ -23,7 +23,7 @@ import { matchRoutes } from './match/routes.js';
 import { MatchRunner } from './match/runner.js';
 import { predictionRoutes } from './predictions/predictions.js';
 import { type Sender, pushRoutes, WicketAlerts } from './push/push.js';
-import { type Bus, LocalBus, RedisBus } from './realtime/bus.js';
+import { type Bus, LocalBus, quickRedis, RedisBus } from './realtime/bus.js';
 import { Hub } from './realtime/hub.js';
 
 export interface RunningApp {
@@ -112,7 +112,12 @@ export async function createApp(config: Config, options: AppOptions = {}): Promi
     },
   });
   await app.register(compress);
+  // Counted in Redis when there are several servers, so each visitor has one allowance and not one per server.
+  const limits = config.REDIS_URL
+    ? quickRedis(config.REDIS_URL, (err) => app.log.warn({ err }, 'redis problem')) : null;
   await app.register(rateLimit, {
+    // Without Redis for a moment, scores matter more than limits. Login attempts are counted in Postgres.
+    ...(limits ? { redis: limits, skipOnError: true, nameSpace: 'krikbuzz:limit:' } : {}),
     max: 600, timeWindow: '1 minute', keyGenerator: (request) => visitorIp(request.raw),
   });
 
@@ -182,6 +187,7 @@ export async function createApp(config: Config, options: AppOptions = {}): Promi
       await runner.stop();
       await hub.stop();
       await app.close();
+      limits?.disconnect();
       await bus.close();
       await db.end();
     },

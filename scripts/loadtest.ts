@@ -14,7 +14,7 @@ const [base = 'http://localhost:8080', fanCount = '50', seconds = '60'] = proces
 const FANS = Number(fanCount);
 const wsBase = base.replace(/^http/, 'ws').replace(/\/$/, '');
 
-interface Arrival { seq: number; at: number; bowledAt: number; live: boolean }
+interface Arrival { seq: number; at: number; bowledAt: number; live: boolean; server: string; sinceJoining: number }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Which servers answered. More than one means the work is shared. */
@@ -28,6 +28,8 @@ class Fan {
   private liveFrom = Infinity;
   get connected() { return this.joined; }
   private joined = false;
+  private joinedAt = 0;
+  private server = '';
   private returning: Promise<void> | null = null;
   constructor(private last: number | null) {}
 
@@ -41,10 +43,11 @@ class Fan {
       socket.on('error', reject);
       socket.on('message', (raw) => {
         const m = JSON.parse(String(raw));
-        if (m.type === 'hello') { this.joined = true; servers.add(m.server); this.liveFrom = m.lastSeq; this.last ??= m.lastSeq; resolve(); }
+        if (m.type === 'hello') { this.joined = true; this.joinedAt = Date.now(); this.server = m.server; servers.add(m.server); this.liveFrom = m.lastSeq; this.last ??= m.lastSeq; resolve(); }
         if (m.type !== 'ball') return;
         this.last = m.seq;
-        this.arrivals.push({ seq: m.seq, at: Date.now(), bowledAt: Date.parse(m.at), live: m.seq > this.liveFrom });
+        this.arrivals.push({ seq: m.seq, at: Date.now(), bowledAt: Date.parse(m.at), live: m.seq > this.liveFrom,
+          server: this.server, sinceJoining: Date.now() - this.joinedAt });
       });
     });
   }
@@ -118,6 +121,9 @@ console.log('ms between first and last fan', spread);
 console.log('ms between balls            ', gaps);
 const late = live.filter((a) => a.at - a.bowledAt >= 1000);
 console.log(`deliveries over 1 second: ${late.length} of ${live.length}, on ${new Set(late.map((a) => a.seq)).size} different balls`);
+for (const a of late.slice(0, 5)) {
+  console.log(`  ball ${a.seq}: ${a.at - a.bowledAt} ms, on server ${a.server}, ${a.sinceJoining} ms after that fan joined`);
+}
 console.log(`reconnections that needed another try: ${retries.length}${retries.length ? ` (${[...new Set(retries)].join(', ')})` : ''}`);
 console.log(`longest pause on the computer running this test: ${Math.round(testerLag.max / 1e6)} ms`);
 for (const f of broken.slice(0, 3)) console.log('  example:', f.arrivals.map((a) => a.seq).join(' '));

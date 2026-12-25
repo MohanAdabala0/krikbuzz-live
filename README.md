@@ -41,7 +41,7 @@ _The admin and fan logins will be added before submission._ Anyone can also crea
 | M5 | Fan chat, rate limit, moderation | Done. Word rules first, then AI |
 | M6 | AI commentary and Ask the match | Done, with Gemini. A template line is used when AI is slow or its line fails the fact check |
 | M7 | Mobile UI, states, accessibility | Done |
-| G1 | Two servers with Redis | Built and tested locally. Not switched on for the live link yet |
+| G1 | Two servers with Redis | Done. The live link runs two servers |
 | G2 | AI innings summary | Done, with Gemini |
 | Bonus | Wicket push notifications | Built and tested with a pretend push service. Not yet tried on a real phone |
 | Bonus | Offline scorecard (PWA) | Done |

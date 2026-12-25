@@ -69,7 +69,7 @@ If Redis stops completely, a server that has heard nothing for five seconds read
 
 ## Security
 
-- Passwords are hashed with Argon2id. Login takes the same work for unknown emails, and ten wrong passwords lock that email and address pair for 15 minutes.
+- Passwords are hashed with Argon2id. Login takes the same work for unknown emails, and ten wrong passwords lock that email and address pair for 15 minutes. The count is in Postgres and rises before the password is checked, so neither a second server nor a burst of guesses gives extra tries.
 - Tokens prove identity only. The role is read from the database on every request, so removing an admin works immediately. Sign-up ignores any `role` it is sent.
 - All input is validated, all SQL is parameterised, and React escapes all text.
 - A strict Content-Security-Policy allows scripts only from our own files. This protects the token, which lives in `localStorage` because the contract uses Bearer tokens.
@@ -90,7 +90,7 @@ If Redis stops completely, a server that has heard nothing for five seconds read
 
 ## Two servers
 
-With `REDIS_URL` set, any number of servers can run. A Postgres advisory lock chooses the one that bowls, and if it stops another takes over. Balls, chat and fan counts travel over Redis.
+With `REDIS_URL` set, any number of servers can run. A Postgres advisory lock chooses the one that bowls, and if it stops another takes over. Balls, chat and fan counts travel over Redis, and request limits are counted there, so a visitor has one allowance and not one per server. If Redis is away, requests are let through without those limits, because scores matter more, while login attempts and chat are still limited. Only the cap on WebSockets is counted by each server.
 
 ## What breaks first at 100,000 fans
 

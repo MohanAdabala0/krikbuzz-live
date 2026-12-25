@@ -17,6 +17,14 @@ export interface Bus {
   close(): Promise<void>;
 }
 
+/** For anything a request waits on: if Redis is away, fail fast instead of holding the visitor up. */
+export function quickRedis(url: string, onError: (error: Error) => void): Redis {
+  // Family 0 accepts IPv4 and IPv6. Railway's private network may use either.
+  const redis = new Redis(url, { family: 0, enableOfflineQueue: false, maxRetriesPerRequest: 1, connectTimeout: 1_000 });
+  redis.on('error', onError);
+  return redis;
+}
+
 export class LocalBus implements Bus {
   private readonly emitter = new EventEmitter();
   publish(message: BusMessage) { this.emitter.emit('message', message); }
@@ -37,10 +45,8 @@ export class RedisBus extends LocalBus {
 
   constructor(url: string, private readonly onError: (error: Error) => void) {
     super();
-    // Family 0 accepts IPv4 and IPv6. Railway's private network may use either.
-    this.pub = new Redis(url, { family: 0, enableOfflineQueue: false, maxRetriesPerRequest: 1 });
+    this.pub = quickRedis(url, onError);
     this.sub = new Redis(url, { family: 0 });
-    this.pub.on('error', onError);
     this.sub.on('error', onError);
     this.sub.subscribe(CHANNEL).catch(onError);
     this.sub.on('message', (_channel, raw) => {
