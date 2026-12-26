@@ -1,4 +1,5 @@
-# Looks at the live site twice an hour. If the match has stopped, this fails and GitHub emails the owner.
+# Looks at the live site. We ask for twice an hour, but GitHub often runs schedules hours late.
+# If the match has stopped, this fails and GitHub emails the owner.
 name: watch the live site
 on:
   schedule:
