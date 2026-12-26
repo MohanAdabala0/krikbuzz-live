@@ -46,6 +46,12 @@ describe('checks on AI text', () => {
     expect(problemWithLine('Just a push for 1, and still no boundary for 15 balls.', single, note)).toBeNull();
     expect(problemWithLine('Velkar finds the boundary, none for 15 balls.', single, note)).toBe('event');
   });
+  it('knows that there is no chase before there is a target', () => {
+    const line = 'Four runs, as the required run rate shifts.';
+    const chasing = { ...four, score: { ...four.score, target: 150 } };
+    expect(problemWithLine(line, { ...four, score: { ...four.score, target: null } })).toBe('event');
+    expect(problemWithLine(line, chasing)).toBeNull();
+  });
   it('compares numbers whole, not digit by digit', () => {
     expect(numbersAreGrounded('He made 5', { runs: 45 })).toBe(false);
     expect(numbersAreGrounded('He made forty', { runs: 45 })).toBe(false);
@@ -118,14 +124,19 @@ describe('when AI hangs or is missing', () => {
     ai.stop();
   });
 
-  it('spends nothing while nobody is watching, and writes a summary for each innings', async () => {
+  it('pays only for innings summaries while nobody is watching', async () => {
     const ai = await new FakeAi().start();
+    ai.reply = ({ data }) => ({
+      summary: `${data.battingTeam} made ${data.score}.`,
+      highlights: ['A strong start.', 'Tight bowling.', `${data.topBatter.name} led the way.`],
+    });
     await resetDatabase();
     const server = await startServer({ BALL_INTERVAL_MS: '10' }, { providers: [ai.provider()] });
     await until(async () => (await call(server, 'GET', '/api/matches/demo/summaries')).body.summaries.length >= 2, 15_000);
-    expect(ai.calls).toHaveLength(0);
+    expect(new Set(ai.calls.map((c) => c.purpose))).toEqual(new Set(['summary']));
     const { summaries } = (await call(server, 'GET', '/api/matches/demo/summaries')).body;
     expect(summaries[0].highlights).toHaveLength(3);
+    expect(summaries[0].source).toBe('ai');
     await server.close();
     ai.stop();
   });

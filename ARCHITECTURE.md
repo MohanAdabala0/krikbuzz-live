@@ -91,7 +91,7 @@ If Redis stops completely, a server that has heard nothing for five seconds read
 | Simulator inside the API server | One thing to run and pay for | A restart can pause the match for a few seconds. It resumes from the last saved ball |
 | Replay window in memory | Simple, provably gap-free | About 500 balls per match held on each server |
 | A whole over's commentary in one request | About a sixth of the requests | AI sees the over early, so it is told never to hint at later balls |
-| AI commentary only while someone watches | Much lower cost | Unwatched balls keep template lines. The last 12 are rewritten when a fan arrives |
+| AI commentary only while someone watches | Much lower cost | Unwatched balls keep template lines. The last 12 are rewritten when a fan arrives. Innings summaries always use AI: two requests a game |
 | Public answers shared for up to a second | About five times more requests a second on the same computer | A score read over HTTP can be a second old if Redis is away. Live balls are not affected |
 | `seq` claimed with a compare-and-set | Two servers can never both bowl a ball | One extra row update per ball |
 

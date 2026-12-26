@@ -43,15 +43,18 @@ const autoSummary = (f: Facts) => ({
   ],
 });
 
-/** Writes the end-of-innings summary. Every number must come from the scorecard, or the template is used. */
+/**
+ * Writes the end-of-innings summary. Every number must come from the scorecard, or the template is used.
+ * AI writes it even when nobody is watching: it is two requests a game, and the next fan to arrive will read it.
+ */
 export async function summariseInnings(
-  deps: { db: Db; bus: Bus; ai: Ai; log: FastifyBaseLogger; useAi: boolean },
+  deps: { db: Db; bus: Bus; ai: Ai; log: FastifyBaseLogger },
   matchId: string, gameId: number, gameNumber: number, innings: InningsState, first: InningsState,
 ): Promise<void> {
   const facts = factsFor(innings, first);
-  const written = deps.useAi
-    ? await deps.ai.json({ purpose: 'summary', system: SYSTEM, data: facts, schema, timeoutMs: 12_000, maxTokens: 1_500, tries: 2 })
-    : null;
+  const written = await deps.ai.json({
+    purpose: 'summary', system: SYSTEM, data: facts, schema, timeoutMs: 12_000, maxTokens: 1_500, tries: 2,
+  });
   const text = written ? [written.summary, ...written.highlights].join('\n') : '';
   const ok = written !== null && written.highlights.length === 3
     && [written.summary, ...written.highlights].every((t) => t.trim().length > 0 && t.length <= 300)

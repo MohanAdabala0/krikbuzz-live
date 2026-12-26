@@ -47,6 +47,8 @@ export function problemWithLine(
     [/\bno[- ]ball\b/i, ball.extras.noBalls > 0],
     [/\bdot( ball)?\b/i, ball.runs === 0],
     [/\b(wins? the match|won|victory|clinch\w*|seals?)\b/i, note.includes('win the match')],
+    // Nobody is chasing in the first innings.
+    [/\b(required (run )?rate|chas(e|es|ed|ing)|target)\b/i, ball.score.target !== null],
     // Things our data never says.
     [/\b(hat[- ]?trick|visitors|hosts|home (side|team)|crowd|tonight|umpire|pads?|(off|leg|middle) (stump|side)|outside off|covers|mid-?(on|off|wicket)|(square|fine|long) (leg|on|off))\b/i, false],
   ];

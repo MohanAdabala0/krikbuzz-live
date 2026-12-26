@@ -183,7 +183,7 @@ export async function createApp(config: Config, options: AppOptions = {}): Promi
       alerts.ballBowled(ball).catch((err: unknown) => app.log.warn({ err }, 'could not send wicket alerts'));
     },
     inningsEnded: (game, innings, first) => {
-      summariseInnings({ db, bus, ai, log: app.log, useAi: useAi() }, 'demo', game.id, game.number, innings, first)
+      summariseInnings({ db, bus, ai, log: app.log }, 'demo', game.id, game.number, innings, first)
         .catch((err: unknown) => app.log.warn({ err }, 'could not summarise the innings'));
     },
   });
