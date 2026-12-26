@@ -1,5 +1,6 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { hold, say } from '../speech.js';
 
 const IDEAS = ['Summarize the match', 'Who is the top scorer?', 'What do they need to win?', 'Who took the most wickets?', 'What happened in the last over?'];
 
@@ -20,15 +21,6 @@ type RecognitionClass = new () => Recognition;
 const w = window as unknown as { SpeechRecognition?: RecognitionClass; webkitSpeechRecognition?: RecognitionClass };
 const SpeechInput = w.SpeechRecognition ?? w.webkitSpeechRecognition;
 
-/** Someone who asked by voice may not be looking at the screen, so answer the same way. */
-function say(answer: string) {
-  if (!('speechSynthesis' in window)) return;
-  const words = new SpeechSynthesisUtterance(answer);
-  words.lang = 'en-IN';
-  speechSynthesis.cancel();
-  speechSynthesis.speak(words);
-}
-
 export function Ask() {
   const [question, setQuestion] = useState('');
   const [log, setLog] = useState<Exchange[]>([]);
@@ -38,10 +30,12 @@ export function Ask() {
   const box = useRef<HTMLTextAreaElement>(null);
   const voiceButton = useRef<HTMLButtonElement>(null);
   const mic = useRef<Recognition | null>(null);
+  /** Ends the silence that listening or answering asked the commentary for. */
+  const release = useRef(() => {});
   const [listening, setListening] = useState(false);
   const busy = log[0]?.answer === null;
 
-  useEffect(() => () => { mic.current?.stop(); window.speechSynthesis?.cancel(); }, []);
+  useEffect(() => () => { mic.current?.stop(); window.speechSynthesis?.cancel(); release.current(); }, []);
 
   async function ask(text: string) {
     const q = text.trim();
@@ -56,7 +50,12 @@ export function Ask() {
     try {
       const { answer } = await api.ask(q);
       finish(answer);
-      if (aloud) say(answer);
+      if (aloud) {
+        // Someone who asked by voice may not be looking at the screen, so answer the same way.
+        release.current();
+        release.current = hold();
+        void say(answer).then(release.current);
+      }
     } catch (e) {
       finish((e as Error).message, true);
     }
@@ -68,6 +67,7 @@ export function Ask() {
       mic.current.onresult = mic.current.onend = mic.current.onerror = null;
       mic.current.stop();
       mic.current = null;
+      release.current();
     }
     spoken.current = false;
     setListening(false);
@@ -103,13 +103,15 @@ export function Ask() {
     };
     r.onend = () => {
       mic.current = null;
+      release.current();
       setListening(false);
       if (spoken.current) setVoiceNote({ text: 'Is that right? Change any word, then tap Ask.' });
     };
     r.onerror = (e) => setVoiceNote({ bad: true, text: e.error === 'not-allowed'
       ? 'Allow the microphone in your browser to ask by voice.' : "We didn't catch that. Try again or type it." });
     // Stop talking before listening, or the phone hears itself.
-    window.speechSynthesis?.cancel();
+    release.current();
+    release.current = hold();
     mic.current = r;
     setVoiceNote({ text: 'Listening. Your words appear above as you speak.' });
     setListening(true);

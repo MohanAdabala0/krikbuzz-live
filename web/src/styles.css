@@ -89,6 +89,9 @@ ol, ul { list-style: none; padding: 0; }
 .status { display: flex; align-items: center; gap: 8px; font-size: .875rem; color: var(--board-quiet); }
 .status::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--marigold); }
 .status.live::before { background: #ff8f80; }
+.board-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.sound { display: flex; align-items: center; gap: 6px; padding: 0 12px 0 8px; background: transparent; border-color: var(--board-line); color: var(--board-ink); white-space: nowrap; }
+.sound svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .total { display: grid; grid-template-columns: 1fr auto; align-items: end; column-gap: 12px; margin-top: 4px; }
 .total h2 { grid-column: 1 / -1; font-size: 1.0625rem; font-weight: 600; }
 .total h2 span { font-weight: 400; color: var(--board-quiet); }

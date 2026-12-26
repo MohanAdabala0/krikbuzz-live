@@ -2,6 +2,7 @@ import { partnerships } from '../../../shared/cricket/context.js';
 import { formatOvers, MAX_LEGAL_BALLS, requiredRate, runRate } from '../../../shared/cricket/engine.js';
 import { currentInnings, type GameState } from '../../../shared/cricket/game.js';
 import { sameStage } from '../../../shared/cricket/story.js';
+import { canSpeak } from '../speech.js';
 import type { Connection, MatchStore } from '../useMatch.js';
 import { BallMark } from './BallMark.js';
 import { WinMeter } from './WinMeter.js';
@@ -14,7 +15,9 @@ const status = (connection: Connection, lastBallAt: string) => ({
   reconnecting: `Reconnecting. Score as of ${time.format(new Date(lastBallAt))}.`,
 })[connection];
 
-export function Scoreboard({ match, game }: { match: MatchStore; game: GameState }) {
+export function Scoreboard({ match, game, sound, onToggleSound }: {
+  match: MatchStore; game: GameState; sound: boolean; onToggleSound: () => void;
+}) {
   const s = currentInnings(game);
   const last = match.balls.at(-1)!;
   const striker = s.batters[s.striker]!;
@@ -32,7 +35,18 @@ export function Scoreboard({ match, game }: { match: MatchStore; game: GameState
   return (
     <section className="board" aria-label="Scoreboard">
       {moment && <i className={`glow ${moment}`} key={last.seq} />}
-      <p className={`status ${match.connection}`} role="status">{status(match.connection, last.at)}</p>
+      <div className="board-head">
+        <p className={`status ${match.connection}`} role="status">{status(match.connection, last.at)}</p>
+        {canSpeak && (
+          <button className="sound" onClick={onToggleSound}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" stroke="none" />
+              {sound ? <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /> : <path d="M16.5 9.5l5 5M21.5 9.5l-5 5" />}
+            </svg>
+            {sound ? 'Mute' : 'Listen'}<span className="sr"> {sound ? 'the commentary' : 'to the commentary'}</span>
+          </button>
+        )}
+      </div>
       <div className="total">
         <h2>{s.batting.name} <span>v {s.bowling.name}</span></h2>
         {/* The key restarts the short highlight each time the score changes. */}

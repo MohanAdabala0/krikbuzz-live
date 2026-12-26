@@ -21,6 +21,7 @@ import { Tabs } from './components/Tabs.js';
 import { useCatchUp } from './useCatchUp.js';
 import { useMatch } from './useMatch.js';
 import { useSession } from './useSession.js';
+import { useSpokenCommentary } from './useSpokenCommentary.js';
 
 const TABS = [
   { id: 'live', label: 'Live' }, { id: 'card', label: 'Scorecard' }, { id: 'chat', label: 'Chat' },
@@ -44,6 +45,7 @@ export function App() {
   /** Opens Ranks on the fan's own picks. The number makes each tap count as a new request. */
   const [picksAsked, setPicksAsked] = useState(0);
   const [answerLogin, setAnswerLogin] = useState<((session: Session | null) => void) | null>(null);
+  const [sound, toggleSound] = useSpokenCommentary(match.balls);
   const game = useMemo(() => gameFromEvents(match.balls), [match.balls]);
 
   const [news, closeNews] = useCatchUp(match.balls.at(-1)?.seq ?? 0, match.connection === 'live');
@@ -148,8 +150,8 @@ export function App() {
 
   const panels = {
     live: <Feed match={match} onExplain={() => setGlossary(true)} />,
-    card: <><MatchGraph balls={match.balls} /><Story balls={match.balls} complete={game.second?.complete ?? false} />
-      <Scorecard game={game} balls={match.balls} /><LastMatch match={match} /></>,
+    card: <><Scorecard game={game} balls={match.balls} /><MatchGraph balls={match.balls} />
+      <Story balls={match.balls} complete={game.second?.complete ?? false} /><LastMatch match={match} /></>,
     chat: <Chat messages={match.chat} userId={session?.user.id} requireLogin={requireLogin} />,
     ranks: <Ranks key={picksAsked} rows={match.leaderboard} mine={mine} game={match.balls.at(-1)!.game} startOnPicks={picksAsked > 0}
       session={session} requireLogin={requireLogin} />,
@@ -167,7 +169,7 @@ export function App() {
       </header>
       <main className="layout" data-tab={tab}>
         <div className="stage">
-          <Scoreboard match={match} game={game} />
+          <Scoreboard match={match} game={game} sound={sound} onToggleSound={toggleSound} />
           {news && <CatchUpCard news={news} onClose={closeNews} />}
           <Predict match={match} mine={mine} loggedIn={session !== null} standing={standing}
             onPredict={predict} onShowPicks={showPicks} />
