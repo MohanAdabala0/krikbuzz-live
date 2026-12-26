@@ -55,6 +55,7 @@ These logins are public on purpose, and protect nothing private. The admin's onl
 | Extra | Win-chance meter and match graphs | Done. Worked out from the score, not by AI |
 | Extra | Partnerships in the scorecard | Done |
 | Extra | Key moments and player of the match | Done. The balls that moved the win chance most, and the player who added most to it. Maths, not AI |
+| Extra | Last match window | Done. The result, both teams' best players, key moments and the full scorecard, one tap from the scoreboard |
 | Extra | Chase comparison | Done. How the first team stood after the same number of balls |
 | Extra | "While you were away" summary | Done |
 | Extra | Private friends leagues with a join code | Done |

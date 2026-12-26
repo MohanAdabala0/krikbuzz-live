@@ -15,8 +15,8 @@ const status = (connection: Connection, lastBallAt: string) => ({
   reconnecting: `Reconnecting. Score as of ${time.format(new Date(lastBallAt))}.`,
 })[connection];
 
-export function Scoreboard({ match, game, sound, onToggleSound }: {
-  match: MatchStore; game: GameState; sound: boolean; onToggleSound: () => void;
+export function Scoreboard({ match, game, sound, onToggleSound, onShowLastMatch }: {
+  match: MatchStore; game: GameState; sound: boolean; onToggleSound: () => void; onShowLastMatch: () => void;
 }) {
   const s = currentInnings(game);
   const last = match.balls.at(-1)!;
@@ -76,7 +76,11 @@ export function Scoreboard({ match, game, sound, onToggleSound }: {
         <h3>Over {last.over}</h3>
         <ol>{thisOver.map((b) => <li key={b.seq}><BallMark ball={b} /></li>)}</ol>
       </div>
-      {match.previousResult && s.number === 1 && s.legalBalls < 12 && <p className="previous">Last match: {match.previousResult}</p>}
+      {match.previousResult && (
+        <button className="previous" onClick={onShowLastMatch}>
+          <span>Last match: <b>{match.previousResult}</b></span> <span aria-hidden="true">›</span>
+        </button>
+      )}
     </section>
   );
 }
