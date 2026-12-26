@@ -10,11 +10,15 @@ import { ApiError, parse } from '../errors.js';
 import type { Bus } from '../realtime/bus.js';
 import type { Hub } from '../realtime/hub.js';
 import type { ReadCache } from './cache.js';
+import { ballsOfFinished, latestResults } from './results.js';
 import {
   ballsOfGame, ballsSince, getMatch, listMatches, rebuildGame, recentGames, teamByShort,
 } from './repo.js';
 
 const matchParams = z.object({ id: z.string().min(1).max(64) });
+const gameParams = matchParams.extend({
+  game: z.string().regex(/^\d{1,9}$/, 'must be a whole number').transform(Number),
+});
 const sinceQuery = z.object({
   since: z.string().regex(/^\d{1,15}$/, 'must be a whole number, 0 or more').default('0').transform(Number),
 });
@@ -74,6 +78,25 @@ export function matchRoutes(app: FastifyInstance, deps: { db: Db; auth: Auth; bu
     return cache.send(reply, id, `balls ${since}`, async () => {
       if (!(await getMatch(db, id))) throw new ApiError(404, 'MATCH_NOT_FOUND', 'There is no such match.');
       return ballsSince(db, id, since);
+    });
+  });
+
+  /** The last few finished matches. */
+  app.get('/api/matches/:id/results', async (request, reply) => {
+    const { id } = parse(matchParams, request.params);
+    return cache.send(reply, id, 'results', async () => {
+      if (!(await getMatch(db, id))) throw new ApiError(404, 'MATCH_NOT_FOUND', 'There is no such match.');
+      return { results: await latestResults(db, id) };
+    });
+  });
+
+  /** One of them, ball by ball. */
+  app.get('/api/matches/:id/results/:game', async (request, reply) => {
+    const { id, game } = parse(gameParams, request.params);
+    return cache.send(reply, id, `result ${game}`, async () => {
+      const balls = await ballsOfFinished(db, id, game);
+      if (!balls?.length) throw new ApiError(404, 'RESULT_NOT_FOUND', 'The details of that match are no longer kept.');
+      return { balls };
     });
   });
 

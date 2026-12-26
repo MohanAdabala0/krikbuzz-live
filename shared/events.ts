@@ -143,6 +143,15 @@ export interface SummaryEvent {
 }
 
 /** What a returning fan missed. Fetched, not sent. */
+/** One finished match, as shown in the list of results. */
+export interface MatchResult {
+  game: number;
+  result: string;
+  endedAt: string;
+  /** In batting order. */
+  teams: { name: string; runs: number; wickets: number; overs: string }[];
+}
+
 export interface CatchUp {
   since: number;
   upTo: number;

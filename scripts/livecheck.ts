@@ -112,6 +112,11 @@ check('league table is for members', (await call('GET', `${league}/leaderboard`)
   && (await call('GET', `${league}/leaderboard`, undefined, token)).status === 200);
 check('leave the league', (await call('POST', `${league}/leave`, {}, token)).status === 200);
 check('alerts have a key', (await call('GET', '/api/push/key')).data?.publicKey?.length === 87);
+const { body: past } = await call('GET', `${demo}/results`);
+const newest = past.results?.[0];
+check('last matches, and the details of one', past.results?.length > 0
+  && (await call('GET', `${demo}/results/${newest.game}`)).body.balls?.at(-1)?.score.runs === newest.teams[1].runs);
+
 const inward = { endpoint: 'https://169.254.169.254/', keys: { p256dh: 'x', auth: 'x' } };
 check('alerts refuse an address that is not a push service', (await call('POST', `${demo}/alerts`, inward)).status === 400);
 

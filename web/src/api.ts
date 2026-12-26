@@ -1,4 +1,4 @@
-import type { Bucket, CatchUp, ChatMessage, BallEvent, LeaderboardRow, SummaryEvent } from '../../shared/events.js';
+import type { Bucket, CatchUp, ChatMessage, BallEvent, LeaderboardRow, MatchResult, SummaryEvent } from '../../shared/events.js';
 import type { NextOver } from '../../shared/cricket/overs.js';
 
 export interface User { id: string; email: string; name: string; role: 'fan' | 'admin' }
@@ -49,6 +49,8 @@ async function request<T>(path: string, options: { body?: unknown; token?: strin
 export const api = {
   match: async () => (await request<{ match: MatchInfo }>(MATCH)).match,
   balls: async (since: number) => (await request<{ balls: BallEvent[] }>(`${MATCH}/balls?since=${since}`)).balls,
+  results: async () => (await request<{ results: MatchResult[] }>(`${MATCH}/results`)).results,
+  result: async (game: number) => (await request<{ balls: BallEvent[] }>(`${MATCH}/results/${game}`)).balls,
   leaderboard: async () => (await request<{ leaderboard: LeaderboardRow[] }>(`${MATCH}/leaderboard`)).leaderboard,
   chat: async () => (await request<{ messages: ChatMessage[] }>(`${MATCH}/chat`)).messages,
   summaries: async () => (await request<{ summaries: Summary[] }>(`${MATCH}/summaries`)).summaries,

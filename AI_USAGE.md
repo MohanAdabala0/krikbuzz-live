@@ -17,6 +17,7 @@ This project was built with AI help, as the contest allows. This file says plain
 | 26 Dec 2026 | Claude (Opus 5.6) | Checked the live app against the brief again. Innings summaries now use AI even when nobody is watching, and commentary can no longer mention a required rate before there is a target | 201 automatic tests, and the live site |
 | 26 Dec 2026 | Claude (Opus 5.6) | At Mohan's request, put the scorecard tables before the graphs and added commentary read aloud by two voices, a caller and an expert | Automatic tests, including a whole innings timed against a listener's clock, and a real browser with a pretend voice at three screen sizes |
 | 26 Dec 2026 | Claude (Opus 5.6) | Added Mohan's idea of a last match window, opened from the scoreboard. Also fixed windows not giving keyboard focus back when closed | A real browser at three sizes, with accessibility checks, and four matches finishing while the window was open |
+| 26 Dec 2026 | Claude (Opus 5.6) | Turned the last match window into a list of the last 5 matches, as Mohan suggested | 211 automatic tests, one of which compares each listed score with a scorecard rebuilt from its balls, a real browser at three sizes, and a load measurement |
 
 Mohan set the goals and priorities: a stack without limits, security throughout, low running cost, and honest use of psychology in the design.
 

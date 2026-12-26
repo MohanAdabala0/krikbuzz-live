@@ -55,7 +55,7 @@ These logins are public on purpose, and protect nothing private. The admin's onl
 | Extra | Win-chance meter and match graphs | Done. Worked out from the score, not by AI |
 | Extra | Partnerships in the scorecard | Done |
 | Extra | Key moments and player of the match | Done. The balls that moved the win chance most, and the player who added most to it. Maths, not AI |
-| Extra | Last match window | Done. The result, both teams' best players, key moments and the full scorecard, one tap from the scoreboard |
+| Extra | Last 5 matches | Done. One tap from the scoreboard opens the results. Tapping one shows both teams' best players, the player of the match, key moments and the full scorecard |
 | Extra | Chase comparison | Done. How the first team stood after the same number of balls |
 | Extra | "While you were away" summary | Done |
 | Extra | Private friends leagues with a join code | Done |
@@ -79,6 +79,7 @@ All bodies are JSON. Errors look like `{ "error": { "code": "OVER_LOCKED", "mess
 | `POST /api/matches/:id/chat` | fan | `{ text }`. 422 if blocked, 429 if too fast |
 | `GET /api/matches/:id/chat` | anyone | Recent messages |
 | `GET /api/matches/:id/summaries` | anyone | Innings summaries with 3 highlights |
+| `GET /api/matches/:id/results`, `.../results/:game` | anyone | The last 5 finished matches, and one of them ball by ball |
 | `POST /api/matches/:id/ask` | anyone | `{ question }` gives `{ answer }` |
 | `GET /api/matches/:id/catch-up?since=<seq>` | anyone | What a returning fan missed |
 | `POST /api/matches/:id/alerts`, `.../alerts/off` | anyone | Wicket alerts for one hour. The body is the browser's push subscription |

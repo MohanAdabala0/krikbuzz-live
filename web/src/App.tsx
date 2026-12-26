@@ -14,8 +14,8 @@ import { runsRange } from './components/MyPicks.js';
 import { Predict } from './components/Predict.js';
 import { ProfileButton, ProfileDialog } from './components/Profile.js';
 import { inviteCode, Ranks } from './components/Ranks.js';
-import { LastMatch } from './components/LastMatch.js';
 import { Story } from './components/Story.js';
+import { Results } from './components/Results.js';
 import { Scoreboard } from './components/Scoreboard.js';
 import { Scorecard } from './components/Scorecard.js';
 import { Tabs } from './components/Tabs.js';
@@ -40,7 +40,7 @@ export function App() {
   /** A short message at the bottom of the screen, gone after a few seconds. */
   const [toast, setToast] = useState('');
   const [glossary, setGlossary] = useState(false);
-  const [lastMatch, setLastMatch] = useState(false);
+  const [results, setResults] = useState(false);
   /** Set while the login box is open. Called with the session, or null if the fan closed it. */
   const [loginAsNew, setLoginAsNew] = useState(true);
   const [loginFor, setLoginFor] = useState('');
@@ -172,7 +172,7 @@ export function App() {
       <main className="layout" data-tab={tab}>
         <div className="stage">
           <Scoreboard match={match} game={game} sound={sound} onToggleSound={toggleSound}
-            onShowLastMatch={() => setLastMatch(true)} />
+            onShowResults={() => setResults(true)} />
           {news && <CatchUpCard news={news} onClose={closeNews} />}
           <Predict match={match} mine={mine} loggedIn={session !== null} standing={standing}
             onPredict={predict} onShowPicks={showPicks} />
@@ -187,7 +187,7 @@ export function App() {
           onClose={() => setProfile(false)} onShowPicks={() => { setProfile(false); showPicks(); }} onLogOut={logOut} />
       )}
       <div className="toast" role="status">{toast && <p>{toast}</p>}</div>
-      {lastMatch && <LastMatch match={match} over={game.second?.complete ?? false} onClose={() => setLastMatch(false)} />}
+      {results && <Results latest={`${match.balls.at(-1)!.game} ${match.previousResult}`} onClose={() => setResults(false)} />}
       {glossary && <Glossary onClose={() => setGlossary(false)} />}
     </>
   );

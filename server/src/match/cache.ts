@@ -3,7 +3,7 @@ import type { FastifyReply } from 'fastify';
 interface Entry { version: number; at: number; value: Promise<unknown> }
 
 const MAX_AGE_MS = 1_000;
-const MAX_ENTRIES = 500;
+const MAX_ENTRIES = 100;
 
 /**
  * Lets everyone who asks the same public question share one trip to the database.

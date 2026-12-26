@@ -32,7 +32,7 @@ export function Best({ balls, title }: { balls: readonly BallEvent[]; title: str
 }
 
 /** A match saved on the phone by an older version has no win chance. */
-export const hasChances = (balls: readonly BallEvent[]) => balls.length > 0 && balls.every((b) => b.winChance !== undefined);
+const hasChances = (balls: readonly BallEvent[]) => balls.length > 0 && balls.every((b) => b.winChance !== undefined);
 
 /** How the match got to where it is, told by the win chance. */
 export function Story({ balls, complete }: { balls: readonly BallEvent[]; complete: boolean }) {
