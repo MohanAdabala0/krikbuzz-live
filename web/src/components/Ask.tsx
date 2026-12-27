@@ -1,10 +1,11 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type Dispatch, type FormEvent, Fragment, type KeyboardEvent, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { hold, say } from '../speech.js';
 
 const IDEAS = ['Summarize the match', 'Who is the top scorer?', 'What do they need to win?', 'Who took the most wickets?', 'What happened in the last over?'];
 
-interface Exchange { id: number; question: string; answer: string | null; failed?: boolean }
+/** One question and its answer. The answer is null while we wait for it. */
+export interface Exchange { id: number; question: string; answer: string | null; failed?: boolean }
 
 /** Browsers name this feature differently, and some do not have it. */
 interface Recognition {
@@ -21,21 +22,24 @@ type RecognitionClass = new () => Recognition;
 const w = window as unknown as { SpeechRecognition?: RecognitionClass; webkitSpeechRecognition?: RecognitionClass };
 const SpeechInput = w.SpeechRecognition ?? w.webkitSpeechRecognition;
 
-export function Ask() {
+export function Ask({ log, setLog }: { log: Exchange[]; setLog: Dispatch<SetStateAction<Exchange[]>> }) {
   const [question, setQuestion] = useState('');
-  const [log, setLog] = useState<Exchange[]>([]);
   const [voiceNote, setVoiceNote] = useState<{ text: string; bad?: boolean } | null>(null);
   /** The words in the box were spoken, so read the answer aloud too. */
   const spoken = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const voiceButton = useRef<HTMLButtonElement>(null);
+  const talk = useRef<HTMLDivElement>(null);
   const mic = useRef<Recognition | null>(null);
   /** Ends the silence that listening or answering asked the commentary for. */
   const release = useRef(() => {});
   const [listening, setListening] = useState(false);
-  const busy = log[0]?.answer === null;
+  const busy = log.at(-1)?.answer === null;
 
   useEffect(() => () => { mic.current?.stop(); window.speechSynthesis?.cancel(); release.current(); }, []);
+
+  // The newest words are at the bottom, as in any chat.
+  useEffect(() => { talk.current?.scrollTo({ top: talk.current.scrollHeight }); }, [log]);
 
   async function ask(text: string) {
     const q = text.trim();
@@ -44,7 +48,7 @@ export function Ask() {
     const aloud = spoken.current;
     forgetVoice();
     setQuestion('');
-    setLog((l) => [{ id, question: q, answer: null }, ...l].slice(0, 20));
+    setLog((l) => [...l, { id, question: q, answer: null }].slice(-20));
     const finish = (answer: string, failed = false) =>
       setLog((l) => l.map((x) => (x.id === id ? { ...x, answer, failed } : x)));
     try {
@@ -120,11 +124,23 @@ export function Ask() {
 
   return (
     <div className="ask">
+      <div ref={talk} className="talk" role="log" aria-label="Your conversation" tabIndex={0}>
+        <p className="reply">Ask me about this match. I answer only from its stored balls, and if they can't say, I tell you.</p>
+        {log.map((x) => (
+          <Fragment key={x.id}>
+            <p className="asked"><span className="sr">You asked: </span>{x.question}</p>
+            <p className={x.failed ? 'reply error' : 'reply'}>{x.answer ?? 'Checking the scorebook…'}</p>
+          </Fragment>
+        ))}
+      </div>
+      <ul className="ideas" aria-label="Example questions">
+        {IDEAS.map((i) => <li key={i}><button onClick={() => { forgetVoice(); void ask(i); }} disabled={busy}>{i}</button></li>)}
+      </ul>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(question); }}>
         <label className="sr" htmlFor="ask-text">Your question</label>
         <div className="box">
           <textarea ref={box} id="ask-text" rows={1} value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={sendOnEnter}
-            maxLength={300} autoComplete="off" readOnly={listening} placeholder={listening ? 'Listening…' : 'Ask about this match'} />
+            maxLength={300} autoComplete="off" readOnly={listening} placeholder={listening ? 'Listening…' : 'Ask a question'} />
           {question && !listening && (
             <button type="button" className="clear" aria-label="Clear the question" onClick={clear}>×</button>
           )}
@@ -135,15 +151,6 @@ export function Ask() {
         <button className="primary" disabled={!question.trim() || busy}>Ask</button>
       </form>
       <p className={voiceNote?.bad ? 'voice-note error' : 'voice-note'} role="status">{voiceNote?.text}</p>
-      <ul className="ideas" aria-label="Example questions">
-        {IDEAS.map((i) => <li key={i}><button onClick={() => { forgetVoice(); void ask(i); }} disabled={busy}>{i}</button></li>)}
-      </ul>
-      <div aria-live="polite">
-        {log.length === 0 && <p className="empty">Answers come only from this match's stored balls. If the data can't say, we tell you.</p>}
-        {log.map((x) => (
-          <article key={x.id}><h3>{x.question}</h3><p className={x.failed ? 'error' : ''}>{x.answer ?? 'Checking the scorebook…'}</p></article>
-        ))}
-      </div>
     </div>
   );
 }

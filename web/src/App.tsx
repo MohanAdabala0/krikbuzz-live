@@ -3,7 +3,7 @@ import type { Bucket, LeaderboardRow } from '../../shared/events.js';
 import { gameFromEvents } from '../../shared/cricket/game.js';
 import { api, type MyPrediction, type NextOver, RequestError, type Session } from './api.js';
 import { Announcer } from './components/Announcer.js';
-import { Ask } from './components/Ask.js';
+import { Ask, type Exchange } from './components/Ask.js';
 import { AuthDialog } from './components/AuthDialog.js';
 import { CatchUpCard } from './components/CatchUpCard.js';
 import { Chat } from './components/Chat.js';
@@ -40,6 +40,8 @@ export function App() {
   /** A short message at the bottom of the screen, gone after a few seconds. */
   const [toast, setToast] = useState('');
   const [glossary, setGlossary] = useState(false);
+  /** Kept here, so the conversation is still there after a look at another tab. */
+  const [asked, setAsked] = useState<Exchange[]>([]);
   const [results, setResults] = useState(false);
   /** Set while the login box is open. Called with the session, or null if the fan closed it. */
   const [loginAsNew, setLoginAsNew] = useState(true);
@@ -157,7 +159,7 @@ export function App() {
     chat: <Chat messages={match.chat} userId={session?.user.id} requireLogin={requireLogin} />,
     ranks: <Ranks key={picksAsked} rows={match.leaderboard} mine={mine} game={match.balls.at(-1)!.game} startOnPicks={picksAsked > 0}
       session={session} requireLogin={requireLogin} />,
-    ask: <Ask />,
+    ask: <Ask log={asked} setLog={setAsked} />,
   };
 
   return (
@@ -171,12 +173,12 @@ export function App() {
       </header>
       <main className="layout" data-tab={tab}>
         <div className="stage">
+          {session?.user.role === 'admin' && <AdminBar token={session.token} />}
           <Scoreboard match={match} game={game} sound={sound} onToggleSound={toggleSound}
             onShowResults={() => setResults(true)} />
           {news && <CatchUpCard news={news} onClose={closeNews} />}
           <Predict match={match} mine={mine} loggedIn={session !== null} standing={standing}
             onPredict={predict} onShowPicks={showPicks} />
-          {session?.user.role === 'admin' && <AdminBar token={session.token} />}
         </div>
         <Tabs tabs={TABS} current={tab} onChange={(id) => { setPicksAsked(0); setTab(id); }} panels={panels} />
       </main>
@@ -193,14 +195,25 @@ export function App() {
   );
 }
 
+/** The admin's one power: to bowl a few balls early. Only an admin sees it, and the server checks again. */
 function AdminBar({ token }: { token: string }) {
   const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(''), 5_000);
+    return () => clearTimeout(timer);
+  }, [note]);
+
+  async function bowl() {
+    setBusy(true);
+    await api.simulate(token, 6).then(() => setNote('Six quick balls on the way.'), (e: Error) => setNote(e.message));
+    setBusy(false);
+  }
   return (
-    <div className="admin">
-      <button onClick={() => {
-        api.simulate(token, 6).then(() => setNote('Six quick balls on the way.'), (e: Error) => setNote(e.message));
-      }}>Bowl 6 quick balls</button>
-      <span role="status">{note || 'Admin only'}</span>
-    </div>
+    <section className="admin" aria-label="Admin controls">
+      <p><b>Admin</b><span role="status">{note || 'Speed up the match'}</span></p>
+      <button className="primary" onClick={() => void bowl()} disabled={busy}>Bowl 6 quick balls</button>
+    </section>
   );
 }
