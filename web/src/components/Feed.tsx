@@ -13,7 +13,7 @@ export function Feed({ match, onExplain }: { match: MatchStore; onExplain: () =>
   return (
     <div className="feed">
       <div className="feed-head">
-        <p>Lines marked AI are written from the ball data. AI has a daily limit, so other lines use a standard template.</p>
+        <p>Lines marked AI are written from the ball data.</p>
         <button className="link" onClick={onExplain}>New to cricket?</button>
       </div>
       <Alerts />

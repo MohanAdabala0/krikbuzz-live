@@ -103,6 +103,8 @@ Choices where the brief left room:
 
 We use Gemini's free tier, which allows about 500 requests a day and 15 a minute. To make that last, AI writes commentary and innings summaries only while someone is watching, and commentary may use at most 350 requests a day. The rest is kept for questions, chat and summaries.
 
+**Why we have not moved to a paid plan:** Google asks for a prepayment of ₹1,000 that cannot be refunded, which is a lot for a student project. We chose to build the app so that it does not depend on AI. A paid key can be added later without changing any code.
+
 If the limit runs out, the match goes on:
 
 | Feature | Without AI |
