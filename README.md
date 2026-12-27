@@ -4,6 +4,8 @@ A live cricket match centre for your phone. A simulated T20 match runs all day, 
 
 **Live link:** https://krikbuzz-live-production-bf23e39c.up.railway.app
 
+**What changed and when:** [CHANGELOG.md](CHANGELOG.md)
+
 ## Run it on your computer
 
 You need Node 22 or newer and Postgres 15 or newer.
