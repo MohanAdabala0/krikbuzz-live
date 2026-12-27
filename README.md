@@ -33,7 +33,7 @@ The server creates its own tables when it starts. AI keys are optional: without 
 | Role | Email | Password |
 | --- | --- | --- |
 | Fan | `fan@example.com` | `cricket-fan-2026` |
-| Admin | `admin@example.com` | _added before submission_ |
+| Admin | `admin@example.com` | `KRIKBUZZ-admin_priv123` |
 
 These logins are public on purpose, and protect nothing private. The admin's only extra power is to bowl up to 6 balls early. Anyone can also create a fan account in the app.
 
