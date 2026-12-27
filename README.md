@@ -99,6 +99,22 @@ Choices where the brief left room:
 - An over's runs include extras.
 - Replay covers the current game and the one before it (up to about 20 minutes). If a client asks for older balls, the reply says `truncated: true`.
 
+## AI has a free daily limit
+
+We use Gemini's free tier, which allows about 500 requests a day and 15 a minute. To make that last, AI writes commentary and innings summaries only while someone is watching, and commentary may use at most 350 requests a day. The rest is kept for questions, chat and summaries.
+
+If the limit runs out, the match goes on:
+
+| Feature | Without AI |
+| --- | --- |
+| Commentary | A standard template line. Lines written by AI are marked "AI" |
+| Innings summary | A template with the same facts |
+| Ask the match | We match keywords in the question. Answers always come from the stored balls, with or without AI |
+| Chat | Stricter word rules check each message |
+| Scores, predictions, leaderboards, win chance, key moments | No change. They never use AI |
+
+The limit starts again at midnight in California, which is 1:30 PM in India in winter. With a paid key, raise `AI_DAILY_COMMENTARY`.
+
 ## AI usage log
 
 Claude (Opus 5.6) wrote the code, tests and documents, working from Mohan's goals, decisions and testing on real phones. [AI_USAGE.md](AI_USAGE.md) lists what was done each day, how it was checked, and what AI does inside the app.

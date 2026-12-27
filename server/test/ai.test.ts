@@ -124,19 +124,29 @@ describe('when AI hangs or is missing', () => {
     ai.stop();
   });
 
-  it('pays only for innings summaries while nobody is watching', async () => {
+  it('spends nothing while nobody is watching, then rewrites the latest summary for the first fan', async () => {
     const ai = await new FakeAi().start();
-    ai.reply = ({ data }) => ({
+    ai.reply = ({ purpose, data }) => (purpose !== 'summary' ? 500 : {
       summary: `${data.battingTeam} made ${data.score}.`,
       highlights: ['A strong start.', 'Tight bowling.', `${data.topBatter.name} led the way.`],
     });
     await resetDatabase();
     const server = await startServer({ BALL_INTERVAL_MS: '10' }, { providers: [ai.provider()] });
     await until(async () => (await call(server, 'GET', '/api/matches/demo/summaries')).body.summaries.length >= 2, 15_000);
-    expect(new Set(ai.calls.map((c) => c.purpose))).toEqual(new Set(['summary']));
+    expect(ai.calls).toHaveLength(0);
     const { summaries } = (await call(server, 'GET', '/api/matches/demo/summaries')).body;
     expect(summaries[0].highlights).toHaveLength(3);
-    expect(summaries[0].source).toBe('ai');
+    expect(summaries[0].source).toBe('auto');
+
+    const phone = new Phone(server);
+    await until(() => phone.messages.some((m) => m.type === 'innings_summary' && m.source === 'ai'));
+    const sent = phone.messages.find((m) => m.type === 'innings_summary' && m.source === 'ai');
+    expect(sent.game).toBeGreaterThanOrEqual(summaries[0].game);
+    const { rows } = await server.db.query(
+      'SELECT s.summary, s.source FROM innings_summaries s JOIN games g ON g.id = s.game_id WHERE g.number = $1 AND s.innings = $2',
+      [sent.game, sent.innings]);
+    expect(rows).toEqual([{ summary: sent.summary, source: 'ai' }]);
+    phone.drop();
     await server.close();
     ai.stop();
   });

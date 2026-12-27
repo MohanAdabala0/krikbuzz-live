@@ -26,6 +26,9 @@ interface Request<T extends z.ZodType> {
   tries?: number;
 }
 
+/** Google starts a new day of free requests at midnight in California, so we count in the same days. */
+const TODAY = `(now() AT TIME ZONE 'America/Los_Angeles')::date`;
+
 /** One slow answer is normal. This many failures in a row means the service is down. */
 const FAILURES_BEFORE_REST = 3;
 
@@ -162,7 +165,7 @@ export class Ai {
   /** Counts this request and says whether today's allowance still covers it. */
   private async withinBudget(purpose: Purpose): Promise<boolean> {
     const { rows } = await this.db.query<{ requests: number }>(
-      `INSERT INTO ai_usage (day, purpose, requests) VALUES (current_date, $1, 1)
+      `INSERT INTO ai_usage (day, purpose, requests) VALUES (${TODAY}, $1, 1)
        ON CONFLICT (day, purpose) DO UPDATE SET requests = ai_usage.requests + 1 RETURNING requests`, [purpose]);
     return rows[0]!.requests <= this.limits[purpose];
   }
@@ -170,7 +173,7 @@ export class Ai {
   private recordTokens(purpose: Purpose, input: number, output: number): void {
     this.db.query(
       `UPDATE ai_usage SET tokens_in = tokens_in + $2, tokens_out = tokens_out + $3
-       WHERE day = current_date AND purpose = $1`, [purpose, input, output],
+       WHERE day = ${TODAY} AND purpose = $1`, [purpose, input, output],
     ).catch((err: unknown) => this.log.warn({ err }, 'could not record AI usage'));
   }
 }

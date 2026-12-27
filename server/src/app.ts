@@ -18,7 +18,7 @@ import { ApiError } from './errors.js';
 import { askRoutes } from './ai/ask.js';
 import { Ai, type Provider } from './ai/client.js';
 import { Commentator } from './ai/commentary.js';
-import { summariseInnings } from './ai/summary.js';
+import { rewriteLatestSummary, summariseInnings } from './ai/summary.js';
 import { chatRoutes } from './chat/chat.js';
 import { leagueRoutes } from './leagues/leagues.js';
 import { catchUpRoutes } from './match/catchup.js';
@@ -99,7 +99,9 @@ export async function createApp(config: Config, options: AppOptions = {}): Promi
   });
   const useAi = () => config.AI_COMMENTARY === 'always' || hub.online('demo') > 0;
   const commentator = new Commentator(db, bus, ai, app.log, useAi);
-  hub.onFirstFan = (_matchId, recent) => {
+  hub.onFirstFan = (matchId, recent) => {
+    rewriteLatestSummary({ db, bus, ai, log: app.log }, matchId)
+      .catch((err: unknown) => app.log.warn({ err }, 'could not rewrite the summary'));
     commentator.rewrite(recent).catch((err: unknown) => app.log.warn({ err }, 'could not rewrite commentary'));
   };
 
@@ -183,7 +185,7 @@ export async function createApp(config: Config, options: AppOptions = {}): Promi
       alerts.ballBowled(ball).catch((err: unknown) => app.log.warn({ err }, 'could not send wicket alerts'));
     },
     inningsEnded: (game, innings, first) => {
-      summariseInnings({ db, bus, ai, log: app.log }, 'demo', game.id, game.number, innings, first)
+      summariseInnings({ db, bus, ai, log: app.log, useAi: useAi() }, 'demo', game.id, game.number, innings, first)
         .catch((err: unknown) => app.log.warn({ err }, 'could not summarise the innings'));
     },
   });

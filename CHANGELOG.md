@@ -5,6 +5,8 @@ What changed and when, newest first. Dates are in Indian time. Anything changed 
 ## 27 December 2026
 
 - Added this changelog.
+- AI now writes innings summaries only while someone is watching, to stay inside the free daily limit. The first visitor gets the latest one rewritten by AI.
+- The Live tab and the README explain the AI limit.
 
 ## 26 December 2026
 

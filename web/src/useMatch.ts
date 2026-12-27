@@ -41,6 +41,12 @@ const initial: MatchStore = {
 const addChat = (chat: ChatMessage[], message: ChatMessage) =>
   chat.some((m) => m.id === message.id) ? chat : [...chat, message].slice(-100);
 
+/** Newest first. A better version of a summary we already have takes its place. */
+const withSummary = (summaries: Summary[], next: Summary) =>
+  (summaries.some((s) => s.game === next.game && s.innings === next.innings)
+    ? summaries.map((s) => (s.game === next.game && s.innings === next.innings ? next : s))
+    : [next, ...summaries].slice(0, 3));
+
 function reduce(state: MatchStore, action: Action): MatchStore {
   switch (action.type) {
     case 'loaded': {
@@ -82,7 +88,7 @@ function receive(state: MatchStore, m: MatchEvent | PresenceEvent): MatchStore {
     case 'game_end': return { ...state, previousResult: m.result };
     case 'leaderboard': return { ...state, leaderboard: m.leaderboard };
     case 'chat': return { ...state, chat: addChat(state.chat, m.message) };
-    case 'innings_summary': return { ...state, summaries: [m, ...state.summaries].slice(0, 3) };
+    case 'innings_summary': return { ...state, summaries: withSummary(state.summaries, m) };
     case 'presence': return { ...state, online: m.online };
   }
 }

@@ -21,7 +21,8 @@ const schema = z.object({
   GROQ_MODEL: z.string().default('openai/gpt-oss-20b'),
   /** "watched" writes AI commentary only while a fan is connected. "always" never pauses. */
   AI_COMMENTARY: z.enum(['watched', 'always']).default('watched'),
-  AI_DAILY_COMMENTARY: z.coerce.number().int().min(0).default(2000),
+  /** Gemini's free tier allows about 500 requests a day in all. This leaves some for questions, chat and summaries. */
+  AI_DAILY_COMMENTARY: z.coerce.number().int().min(0).default(350),
   AI_DAILY_ASK: z.coerce.number().int().min(0).default(2000),
   AI_DAILY_MODERATION: z.coerce.number().int().min(0).default(5000),
   /** Older games lose their ball by ball record, to save disk space. 0 means nothing is ever deleted. */
