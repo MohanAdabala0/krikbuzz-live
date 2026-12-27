@@ -79,9 +79,11 @@ it('answers quickly without request limits while Redis cannot be reached', async
 it('keeps balls coming to fans of the second server when Redis is down', async () => {
   // Two servers that cannot hear each other: the same as Redis failing for both.
   while (servers.length) await servers.pop()!.close();
-  const bowling = await startServer();
+  // Slow enough that the quiet seconds cannot span three matches. Only the last two are ever replayed.
+  const slowly = { BALL_INTERVAL_MS: '100' };
+  const bowling = await startServer(slowly);
   await until(async () => (await everyBall(bowling)).length > 0);
-  const deaf = await startServer();
+  const deaf = await startServer(slowly);
   servers.push(bowling, deaf);
   const fan = new Phone(deaf);
   await fan.opened;
