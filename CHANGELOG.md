@@ -5,6 +5,7 @@ What changed and when, newest first. Dates are in Indian time. Anything changed 
 ## 27 December 2026
 
 - Ask now looks like a chat: your questions on the right, the answers on the left. The conversation stays when you change tabs.
+- In Ask and Chat, the box and its button stay on screen while you scroll. A long spoken question scrolls inside the box, and swiping past the last message moves the page.
 - The admin's "Bowl 6 quick balls" button moved to the top of the page.
 - Added this changelog, and the admin test login in the README.
 - AI now writes innings summaries only while someone is watching, to stay inside the free daily limit. The first visitor gets the latest one rewritten by AI.

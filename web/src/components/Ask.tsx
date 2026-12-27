@@ -34,12 +34,20 @@ export function Ask({ log, setLog }: { log: Exchange[]; setLog: Dispatch<SetStat
   /** Ends the silence that listening or answering asked the commentary for. */
   const release = useRef(() => {});
   const [listening, setListening] = useState(false);
+  const wasListening = useRef(false);
   const busy = log.at(-1)?.answer === null;
 
   useEffect(() => () => { mic.current?.stop(); window.speechSynthesis?.cancel(); release.current(); }, []);
 
   // The newest words are at the bottom, as in any chat.
   useEffect(() => { talk.current?.scrollTo({ top: talk.current.scrollHeight }); }, [log]);
+
+  // A long spoken question scrolls inside the box, so keep the newest words in view.
+  // Not while the fan is correcting a word, or the box would jump away from it.
+  useEffect(() => {
+    if ((listening || wasListening.current) && box.current) box.current.scrollTop = box.current.scrollHeight;
+    wasListening.current = listening;
+  }, [question, listening]);
 
   async function ask(text: string) {
     const q = text.trim();
@@ -136,21 +144,23 @@ export function Ask({ log, setLog }: { log: Exchange[]; setLog: Dispatch<SetStat
       <ul className="ideas" aria-label="Example questions">
         {IDEAS.map((i) => <li key={i}><button onClick={() => { forgetVoice(); void ask(i); }} disabled={busy}>{i}</button></li>)}
       </ul>
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(question); }}>
-        <label className="sr" htmlFor="ask-text">Your question</label>
-        <div className="box">
-          <textarea ref={box} id="ask-text" rows={1} value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={sendOnEnter}
-            maxLength={300} autoComplete="off" readOnly={listening} placeholder={listening ? 'Listening…' : 'Ask a question'} />
-          {question && !listening && (
-            <button type="button" className="clear" aria-label="Clear the question" onClick={clear}>×</button>
+      <div className="compose">
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(question); }}>
+          <label className="sr" htmlFor="ask-text">Your question</label>
+          <div className="box">
+            <textarea ref={box} id="ask-text" rows={1} value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={sendOnEnter}
+              maxLength={300} autoComplete="off" readOnly={listening} placeholder={listening ? 'Listening…' : 'Ask a question'} />
+            {question && !listening && (
+              <button type="button" className="clear" aria-label="Clear the question" onClick={clear}>×</button>
+            )}
+          </div>
+          {SpeechInput && (
+            <button ref={voiceButton} type="button" className="voice" aria-pressed={listening} onClick={listen}>{listening ? 'Stop' : 'Speak'}</button>
           )}
-        </div>
-        {SpeechInput && (
-          <button ref={voiceButton} type="button" className="voice" aria-pressed={listening} onClick={listen}>{listening ? 'Stop' : 'Speak'}</button>
-        )}
-        <button className="primary" disabled={!question.trim() || busy}>Ask</button>
-      </form>
-      <p className={voiceNote?.bad ? 'voice-note error' : 'voice-note'} role="status">{voiceNote?.text}</p>
+          <button className="primary" disabled={!question.trim() || busy}>Ask</button>
+        </form>
+        <p className={voiceNote?.bad ? 'voice-note error' : 'voice-note'} role="status">{voiceNote?.text}</p>
+      </div>
     </div>
   );
 }

@@ -52,13 +52,15 @@ export function Chat({ messages, userId, requireLogin }: Props) {
           <li key={m.id} className={m.userId === userId ? 'mine' : ''}><b>{m.name}</b> <span>{m.text}</span></li>
         ))}
       </ol>
-      <form onSubmit={(e) => void submit(e)}>
-        <label className="sr" htmlFor="chat-text">Message</label>
-        <input id="chat-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} autoComplete="off"
-          placeholder="Cheer, groan, argue about the field" aria-describedby="chat-error" />
-        <button className="primary" disabled={!text.trim() || sending}>{sending ? 'Sending' : 'Send'}</button>
-      </form>
-      <p id="chat-error" className="error" role="alert">{error}</p>
+      <div className="compose">
+        <form onSubmit={(e) => void submit(e)}>
+          <label className="sr" htmlFor="chat-text">Message</label>
+          <input id="chat-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} autoComplete="off"
+            placeholder="Cheer, groan, argue about the field" aria-describedby="chat-error" />
+          <button className="primary" disabled={!text.trim() || sending}>{sending ? 'Sending' : 'Send'}</button>
+        </form>
+        <p id="chat-error" className="error" role="alert">{error}</p>
+      </div>
     </div>
   );
 }
